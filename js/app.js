@@ -223,8 +223,8 @@ const tools = () => [
     "file-text",
     tr("Pembuat CV ATS", "CV Builder"),
     tr(
-      "Pilih satu dari lima template profesional.",
-      "Choose from five professional layouts.",
+      "Pilih satu dari sepuluh template profesional.",
+      "Choose from ten professional layouts.",
     ),
   ],
   [
@@ -310,32 +310,589 @@ function home() {
     .join("")}</div></div></div>
 <div class="banner"><div><span>${tr("Siap memulai karier?", "Ready to get started?")}</span><strong>${tr("Mulai", "From")} ${cat.Package_Master.length ? fmt(Math.min(...cat.Package_Master.map((p) => p.Harga))) : "—"} · ${tr("Tanpa langganan", "One-time payment")}</strong></div>${cta("#templates", tr("Buat CV Sekarang", "Create CV"))}</div></article>
 <div class="heading"><h2>${tr("6 Alat Karier Lengkap", "6 Career Tools")}</h2>${link("tools", tr("Lihat semua →", "View all →"), "ghost")}</div>${toolCards()}
-<h2>${tr("5 Template CV ATS", "5 ATS templates")}</h2>${gallery()}
+<h2>${tr("10 Template CV", "10 CV templates")}</h2>${gallery()}
 <h2>${tr("Harga sekali bayar", "One-time pricing")}</h2>${prices(true)}
 <h2>${tr("Cara kerja", "How it works")}</h2>${card(tr("Pilih template, isi profil, lalu periksa pratinjau. Bayar saat ingin mengunduh hasil akhir.", "Pick a template, add your details and review. Pay when ready to download.") + "<details><summary>" + tr("Apa saja yang gratis?", "What is free?") + "</summary>" + tr("Semua alat gratis digunakan. Unduhan PDF CV dan surat profesional memerlukan paket.", "All tools are free. Professional CV and letter downloads require a package.") + "</details><details><summary>" + tr("Apakah berkas saya aman?", "Where are my files?") + "</summary>" + tr("PDF Tools bekerja di perangkat. Draf lokal tersimpan di browser. Hapus draf di Akun jika memakai perangkat bersama.", "PDF Tools runs locally. Remove local drafts on shared devices.") + "</details>")}
 `;
 }
+const withPhoto = (c) => CVP.portraits.includes(+c.template.slice(1));
+function sample(template) {
+  const f = fresh(),
+    i = +template[1];
+  Object.assign(f, {
+    template,
+    nama: [
+      "Estelle Darcy",
+      "Cahaya Dewi",
+      "Olivia Sanchez",
+      "Estelle Darcy",
+      "Olivia Sanchez",
+      "Olivia Wilson",
+      "Rachel Collins",
+      "Dani Martinez",
+      "Satria Anugrah",
+      "Matthew Collins",
+    ][i],
+    city: "Bandung, Indonesia",
+    hp: "+62 812 0000 0000",
+    email: "hello@example.com",
+    web: "portfolio.example.com",
+    photo: "/9j/EXAMPLEPHOTO",
+    groupsidn: {
+      soft: ["Riset pasar", "Strategi konten", "Analisis data"],
+      tech: ["Google Analytics", "SEO", "Excel"],
+      language: ["Bahasa Inggris", "Bahasa Indonesia"],
+    },
+    groupsen: {
+      soft: ["Market research", "Content strategy", "Data analysis"],
+      tech: ["Google Analytics", "SEO", "Excel"],
+      language: ["English", "Indonesian"],
+    },
+    refName0: "Nadia Putri",
+    refContact0: "nadia@example.com",
+    refName1: "Bima Putra",
+    refContact1: "bima@example.com",
+    roleidn: "Manajer Pemasaran",
+    roleen: "Marketing Manager",
+  });
+  for (let e of [false, true]) {
+    let a = (s, v) => (e ? v : s);
+    f[e ? "en" : "idn"] = [
+      a(
+        "Profesional pemasaran dengan pengalaman lima tahun dalam strategi konten dan riset pelanggan. Mengelola tim lintas fungsi untuk meningkatkan penjualan dan retensi pelanggan di pasar Indonesia.",
+        "Marketing professional with five years in content strategy and customer research. Leads cross-functional teams to improve sales and customer retention across the Indonesian market.",
+      ),
+      a(
+        "S1 · Manajemen  |  Agu 2014 – Jun 2018\nUniversitas Nusantara, Bandung\nIPK 3,82 / 4,00\n• Konsentrasi pemasaran digital dan perilaku konsumen.",
+        "BSc in Management  |  Aug 2014 – Jun 2018\nNusantara University, Bandung\nGPA 3.82 / 4.00\n• Digital marketing and consumer behavior.",
+      ),
+      [
+        a(
+          "Manajer Pemasaran  |  Jan 2023 – Sekarang\nPT Lintas Media, Bandung\n• Memimpin tim enam orang untuk mengembangkan strategi pemasaran di tiga kanal penjualan.\n• Meningkatkan konversi sebesar 24% melalui pengujian halaman produk dan segmentasi pelanggan.\n• Menyiapkan laporan untuk manajemen setiap bulan.",
+          "Marketing Manager  |  Jan 2023 – Present\nLintas Media, Bandung\n• Led a team of six and built campaigns across three sales channels.\n• Increased conversion by 24% through product page testing and customer segmentation.\n• Prepared monthly performance reports for senior leadership.",
+        ),
+        a(
+          "Spesialis Pemasaran  |  Mar 2020 – Des 2022\nPT Ruang Digital, Jakarta\n• Menyusun kalender kampanye dan mengelola anggaran iklan untuk 12 merek lokal.\n• Menganalisis data pelanggan untuk menyusun rekomendasi promosi mingguan.",
+          "Marketing Specialist  |  Mar 2020 – Dec 2022\nRuang Digital, Jakarta\n• Coordinated campaign calendars and advertising budgets for 12 local brands.\n• Analyzed customer data to guide weekly promotions.",
+        ),
+        a(
+          "Staf Riset  |  Jul 2018 – Feb 2020\nStudio Kala, Jakarta\n• Melakukan wawancara pelanggan dan merangkum hasil survei untuk tim pengembangan produk.",
+          "Research Assistant  |  Jul 2018 – Feb 2020\nStudio Kala, Jakarta\n• Conducted interviews and summarized survey results for product development teams.",
+        ),
+      ].join("\n\n"),
+      a(
+        "Riset pasar, Strategi konten, Analisis data, Google Analytics, SEO, Excel, Bahasa Inggris, Bahasa Indonesia",
+        "Market research, Content strategy, Data analysis, Google Analytics, SEO, Excel, English, Indonesian",
+      ),
+      a(
+        "Mentor UMKM  |  2022 – 2024\nKomunitas Usaha Bandung\n• Mendampingi 25 pemilik usaha kecil untuk membuka toko digital dan mengelola promosi.",
+        "Small Business Mentor  |  2022 – 2024\nBandung Business Community\n• Helped 25 business owners launch online stores and plan promotions.",
+      ),
+      a(
+        "Sertifikasi Pemasaran Digital  |  2023\nAkademi Media Indonesia",
+        "Digital Marketing Certificate  |  2023\nIndonesian Media Academy",
+      ),
+    ];
+  }
+  return f;
+}
+function sheetSVG(page) {
+  return (
+    '<svg class="cvpage" role="img" aria-label="CV" viewBox="0 0 595 842" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif">' +
+    page
+      .map((a) => {
+        if (a.r) {
+          let [x, y, w, h] = a.r;
+          return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${a.color}"/>`;
+        }
+        if (a.photo) {
+          let sh = a.round ? "circle(50% at center)" : "inset(0)";
+          return (
+            `<svg x="${a.x}" y="${a.y}" width="${a.size}" height="${a.size}" viewBox="0 0 100 100" style="clip-path:${sh}">` +
+            (a.photo === "/9j/EXAMPLEPHOTO"
+              ? '<rect width="100" height="100" fill="#d3e1ed"/><path d="M19 70Q8 5 50 8Q92 9 80 70Z" fill="#392e34"/><path d="M4 103Q4 68 50 68Q96 68 96 103" fill="#364463"/><path d="M40 56H60V72L50 87L40 72" fill="#ca8970"/><path d="M29 38Q44 33 49 21Q57 34 71 37Q70 65 50 66Q30 64 29 38" fill="#efb99c"/><circle cx="41" cy="43" r="1.7"/><circle cx="59" cy="43" r="1.7"/><path d="M44 54Q50 60 56 54" stroke="#923e35" stroke-width="2" fill="none"/><path d="M39 68L50 85L61 68L66 71L50 103L34 71" fill="white"/>'
+              : `<image width="100" height="100" href="data:image/jpeg;base64,${a.photo}"/>`) +
+            "</svg>"
+          );
+        }
+        return `<text x="${a.x}" y="${a.y}" xml:space="preserve" fill="${a.color}" font-size="${a.z}" font-weight="${a.b ? 700 : 400}" font-style="${a.i ? "italic" : "normal"}">${esc(a.s)}</text>`;
+      })
+      .join("") +
+    "</svg>"
+  );
+}
 function gallery() {
   return (
     '<div class="gallery">' +
-    cat.CV_Templates.map(
-      (x, i) =>
-        `<div class="card"><div class="mini m${x.TemplateID}"><article><strong>ANDI PRATAMA</strong><small>Jakarta • Data Analyst</small>${CVP.lines(
-          {
-            ...fresh(),
-            template: x.TemplateID,
-            idn: Array(6).fill("x"),
-            en: Array(6).fill("x"),
-          },
-          lang,
-        )
-          .slice(0, 4)
-          .map(([h]) => "<b>" + h + "</b><div></div>")
-          .join(
-            "",
-          )}</article></div><h3>${esc(x.Nama)}</h3><small>${tr(["Formal, hitam putih", "Aksen biru, keahlian", "Fokus pengalaman", "Pendidikan dan proyek", "Pencapaian karier"][+x.TemplateID[1]], ["Formal monochrome", "Skills first", "Experience first", "Education and projects", "Leadership"][+x.TemplateID[1]])}</small>${row(b("look:" + x.TemplateID, icon("eye"), "outline"), b("pick:" + x.TemplateID, tr("Pilih", "Select")))}</div>`,
-    ).join("") +
+    cat.CV_Templates.map((x) => {
+      let k = x.TemplateID,
+        c = sample(k),
+        type = withPhoto(c)
+          ? tr("Foto opsional", "Optional photo")
+          : tr("Tanpa foto", "No photo");
+      return `<div class="card"><button class="cvthumb" aria-label="${tr("Lihat", "Preview")} ${esc(x.Nama)}" data-a="look:${esc(k)}">${sheetSVG(CVP.layout(c, lang)[0])}</button><h3>${esc(x.Nama)}</h3><small>${String(+k[1] + 1).padStart(2, "0")} · ${type}</small>${row(b("look:" + k, icon("eye"), "outline"), b("pick:" + k, tr("Pilih", "Select")))}</div>`;
+    }).join("") +
     "</div>"
+  );
+}
+function paper(l = lang, c = cv) {
+  try {
+    return (
+      '<div class="scroll"><div class="paper">' +
+      CVP.layout(c, l)
+        .map((p) => '<div class="cvfolio">' + sheetSVG(p) + "</div>")
+        .join("") +
+      "</div></div>"
+    );
+  } catch (e) {
+    return '<p class="err">' + esc(e.message) + "</p>";
+  }
+}
+function portrait() {
+  return withPhoto(cv)
+    ? '<div class="headshot">' +
+        (cv.photo
+          ? `<img width="68" height="68" src="data:image/jpeg;base64,${esc(cv.photo)}" alt="Foto">` +
+            b("clearphoto", tr("Hapus foto", "Remove photo"), "ghost")
+          : "") +
+        "<label>" +
+        tr("Foto profil (opsional)", "Profile photo (optional)") +
+        '<input type="file" accept="image/png,image/jpeg,image/webp" id="cvphoto"></label><small>' +
+        tr(
+          "Foto dipotong persegi dari tengah. Gunakan JPG, PNG atau WebP.",
+          "Centered square crop. Use JPG, PNG or WebP.",
+        ) +
+        "</small></div>"
+    : "";
+}
+async function readPhoto(file) {
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 12e6)
+    throw Error("JPG, PNG, WebP · Maks. 12 MB");
+  const target = cv,
+    img = await createImageBitmap(file),
+    size = Math.min(img.width, img.height),
+    canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 200;
+  let ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 200, 200);
+  ctx.drawImage(
+    img,
+    (img.width - size) / 2,
+    (img.height - size) / 2,
+    size,
+    size,
+    0,
+    0,
+    200,
+    200,
+  );
+  img.close();
+  for (let q of [0.86, 0.72, 0.58, 0.42, 0.25, 0.15]) {
+    let data = canvas.toDataURL("image/jpeg", q).split(",")[1];
+    if (data.length <= 12500) {
+      if (cv !== target) return;
+      cv.photo = data;
+      persist();
+      render();
+      return;
+    }
+  }
+  throw Error(tr("Coba foto lain.", "Try another photo."));
+}
+const recordTitle = (s) =>
+  [
+    null,
+    null,
+    tr("Pendidikan", "Education"),
+    tr("Pekerjaan", "Job"),
+    tr("Keahlian", "Skill"),
+    tr("Proyek atau organisasi", "Project or organization"),
+    tr("Sertifikat atau prestasi", "Certification or award"),
+  ][s];
+function schema(s) {
+  const months = [
+      ["from", tr("Bulan mulai", "Start month"), "", "month"],
+      ["to", tr("Bulan selesai", "End month"), "", "month"],
+    ],
+    city = ["city", tr("Kota / lokasi", "City / location"), "Bandung"],
+    notes = (a, b, p) => ["note", tr(a, b), p, "area"],
+    options = (a, b) => [
+      ["", tr("Pilih", "Select")],
+      ...a.map((x, i) => [x, b[i]]),
+    ];
+  switch (s) {
+    case 2:
+      return [
+        [
+          "school",
+          tr("Nama sekolah / universitas", "School / university"),
+          "Universitas Indonesia",
+        ],
+        city,
+        [
+          "degree",
+          tr("Jenjang pendidikan", "Education level"),
+          "",
+          [
+            "",
+            "SD",
+            "SMP",
+            "SMA",
+            "SMK",
+            "MA",
+            "D1",
+            "D2",
+            "D3",
+            "D4",
+            "S1",
+            "S2",
+            "S3",
+            "Profesi",
+            "Sertifikat",
+            "Lainnya",
+          ],
+        ],
+        [
+          "major",
+          tr("Jurusan / program studi", "Major / program"),
+          tr("Teknik Informatika", "Computer science"),
+        ],
+        ...months,
+        [
+          "grade",
+          tr("IPK / nilai (opsional)", "GPA / grade (optional)"),
+          "3.75 / 4.00",
+        ],
+        notes(
+          "Mata kuliah, tugas akhir atau prestasi",
+          "Coursework, thesis or honors",
+          tr("Satu poin per baris", "One item per line"),
+        ),
+      ];
+    case 3:
+      return [
+        [
+          "company",
+          tr("Nama perusahaan / instansi", "Company / organization"),
+          "PT Karya Digital",
+        ],
+        city,
+        ["position", tr("Jabatan", "Job title"), "Data Analyst"],
+        [
+          "contract",
+          tr("Jenis pekerjaan", "Employment type"),
+          "",
+          options(
+            [
+              "Penuh waktu",
+              "Paruh waktu",
+              "Kontrak",
+              "Magang",
+              "Lepas",
+              "Wirausaha",
+            ],
+            [
+              "Full-time",
+              "Part-time",
+              "Contract",
+              "Internship",
+              "Freelance",
+              "Self-employed",
+            ],
+          ),
+        ],
+        [
+          "mode",
+          tr("Sistem kerja", "Work arrangement"),
+          "",
+          options(
+            ["Di kantor", "Hibrida", "Jarak jauh"],
+            ["On-site", "Hybrid", "Remote"],
+          ),
+        ],
+        ["team", tr("Divisi / departemen", "Team / department"), "Marketing"],
+        ...months,
+        notes(
+          "Tanggung jawab",
+          "Responsibilities",
+          doc(
+            "Menyusun laporan penjualan mingguan",
+            "Prepared weekly sales reports",
+          ),
+        ),
+        notes(
+          "Pencapaian terukur",
+          "Measurable achievements",
+          doc(
+            "Mempercepat pelaporan sebesar 30%",
+            "Reduced reporting time by 30%",
+          ),
+        ).map((v, i) => (i ? v : "result")),
+      ];
+    case 4:
+      return [
+        [
+          "category",
+          tr("Kelompok", "Category"),
+          "",
+          [
+            ["", "—"],
+            ["soft", tr("Profesional", "Professional")],
+            ["tech", tr("Teknis", "Technical")],
+            ["language", tr("Bahasa", "Language")],
+          ],
+        ],
+        [
+          "skill",
+          tr("Nama keahlian atau bahasa", "Skill or language"),
+          "Excel",
+        ],
+        [
+          "level",
+          tr("Tingkat penguasaan", "Proficiency"),
+          tr("Mahir", "Advanced"),
+        ],
+      ];
+    case 5:
+      return [
+        [
+          "project",
+          tr("Nama proyek / organisasi", "Project / organization"),
+          "Komunitas Data",
+        ],
+        ["position", tr("Peran", "Role"), "Mentor"],
+        city,
+        ["url", tr("Tautan", "URL"), "https://…"],
+        ...months,
+        notes(
+          "Kontribusi dan hasil",
+          "Contribution and impact",
+          tr("Satu poin per baris", "One item per line"),
+        ),
+      ];
+    case 6:
+      return [
+        [
+          "cert",
+          tr("Nama sertifikasi / prestasi", "Certificate / award"),
+          "Google Analytics",
+        ],
+        ["issuer", tr("Penerbit", "Issuer"), "Google"],
+        ["from", tr("Bulan terbit", "Issued"), "", "month"],
+        [
+          "to",
+          tr("Berlaku hingga (opsional)", "Expiry (optional)"),
+          "",
+          "month",
+        ],
+        ["number", tr("ID kredensial", "Credential ID"), "ABC-123"],
+        ["url", tr("Tautan verifikasi", "Verification URL"), "https://…"],
+      ];
+  }
+}
+function group(s, key = L()) {
+  return cv.historyCV?.[key]?.[s];
+}
+function ensure(s) {
+  cv.historyCV ??= {};
+  cv.historyCV[L()] ??= {};
+  return (cv.historyCV[L()][s] ??= { rows: [{}], extra: cv[L()][s - 1] || "" });
+}
+function month(v, key) {
+  if (!v) return "";
+  return new Date(v + "-01").toLocaleDateString(
+    key === "en" ? "en-US" : "id-ID",
+    { month: "short", year: "numeric", timeZone: "UTC" },
+  );
+}
+function formatRecord(r, s, key) {
+  let eng = key === "en",
+    join = (a, sep = " · ") =>
+      a
+        .map((v) => String(v || "").trim())
+        .filter(Boolean)
+        .join(sep),
+    title = join(
+      [
+        null,
+        null,
+        [r.degree, r.major],
+        [r.position, r.team],
+        [r.skill, r.level],
+        [r.project, r.position],
+        [r.cert],
+      ][s],
+    ),
+    dates = join(
+      [
+        month(r.from, key),
+        r.current ? (eng ? "Present" : "Sekarang") : month(r.to, key),
+      ],
+      " – ",
+    ),
+    mode = eng
+      ? {
+          "Di kantor": "On-site",
+          Hibrida: "Hybrid",
+          "Jarak jauh": "Remote",
+          "Penuh waktu": "Full-time",
+          "Paruh waktu": "Part-time",
+          Kontrak: "Contract",
+          Magang: "Internship",
+          Lepas: "Freelance",
+          Wirausaha: "Self-employed",
+        }
+      : {},
+    sub = join([
+      join([r.school || r.company || r.issuer, r.city], ", "),
+      mode[r.contract] || r.contract,
+      mode[r.mode] || r.mode,
+      r.number,
+      r.grade ? (eng ? "GPA " : "Nilai ") + r.grade : "",
+    ]),
+    bullets = join([r.note, r.result], "\n")
+      .split("\n")
+      .filter((x) => x.trim())
+      .map((x) => "• " + x.trim().replace(/^[-•]\s*/, ""))
+      .join("\n");
+  if (!title) {
+    title = sub;
+    sub = "";
+  }
+  return join([join([title, dates], "  |  "), sub, r.url, bullets], "\n");
+}
+function syncSection(s, key = L()) {
+  const g = group(s, key);
+  if (s === 4) {
+    const groups = { soft: [], tech: [], language: [] };
+    for (const r of g.rows) {
+      let a = formatRecord(r, s, key);
+      if (a) groups[r.category || "soft"].push(a);
+    }
+    if (g.extra.trim()) groups.soft.push(g.extra.trim());
+    cv["groups" + key] = groups;
+  }
+  cv[key][s - 1] = [
+    ...g.rows.map((r) => formatRecord(r, s, key)),
+    g.extra.trim(),
+  ]
+    .filter(Boolean)
+    .join(s === 4 ? ", " : "\n\n");
+}
+function recordError(s, key = L()) {
+  for (let [i, r] of (group(s, key)?.rows || []).entries()) {
+    if (!Object.values(r).some((x) => String(x || "").trim())) continue;
+    let prefix = recordTitle(s) + " " + (i + 1) + " · ";
+    if (r.from && r.to && r.to < r.from)
+      return (
+        prefix +
+        tr(
+          "Tanggal akhir mendahului tanggal mulai.",
+          "End date precedes start date.",
+        )
+      );
+    let needed = [
+      null,
+      null,
+      ["school", "city", "degree"],
+      ["company", "city", "position"],
+      ["skill"],
+      ["project"],
+      ["cert"],
+    ][s];
+    let missing = schema(s)
+      .filter(([k]) => needed.includes(k) && !r[k]?.trim())
+      .map((a) => a[1]);
+    if (missing.length)
+      return prefix + tr("Lengkapi ", "Complete ") + missing.join(", ");
+  }
+  return "";
+}
+function records(s) {
+  const g = ensure(s),
+    other = L() === "en" ? "idn" : "en",
+    repeat = [2, 3, 5].includes(s);
+  return (
+    "<p>" +
+    tr(
+      "Lewati jika tidak ada riwayat. Lengkapi kolom bertanda * untuk setiap entri.",
+      "Skip if not applicable. Complete the fields marked * for each entry.",
+    ) +
+    " · " +
+    lang.toUpperCase() +
+    "</p>" +
+    (group(s, other)?.rows.some((r) => Object.values(r).some(Boolean))
+      ? b(
+          "copyrows",
+          tr("Salin riwayat dari ", "Copy entries from ") +
+            (other === "en" ? "EN" : "ID"),
+          "outline",
+        )
+      : "") +
+    g.rows
+      .map(
+        (r, i) =>
+          '<fieldset class="history"><legend>' +
+          recordTitle(s) +
+          " " +
+          (i + 1) +
+          '</legend><div class="fields">' +
+          schema(s)
+            .map(([k, t, h, type]) => {
+              if (k === "to" && r.current) return "";
+              const label =
+                k === "note" || k === "result" ? "<div class=wide>" : "<div>";
+              return (
+                label +
+                field(
+                  "record." + i + "." + k,
+                  t +
+                    ([
+                      "school",
+                      "company",
+                      "degree",
+                      "skill",
+                      "project",
+                      "cert",
+                    ].includes(k) ||
+                    (k === "city" && s <= 3) ||
+                    (k === "position" && s === 3)
+                      ? " *"
+                      : ""),
+                  r[k],
+                  type,
+                  h,
+                ) +
+                "</div>" +
+                (repeat && k === "from"
+                  ? `<label class="activeNow"><input data-k="record.${i}.current" type="checkbox" ${r.current ? "checked" : ""}>${s === 2 ? tr("Masih menempuh pendidikan", "Currently studying") : s === 3 ? tr("Masih bekerja di sini", "I currently work here") : tr("Masih aktif", "Ongoing")}</label>`
+                  : "")
+              );
+            })
+            .join("") +
+          "</div>" +
+          row(
+            i ? b("earlier:" + i, tr("↑ Naik", "↑ Up"), "ghost") : "",
+            i < g.rows.length - 1
+              ? b("later:" + i, tr("↓ Turun", "↓ Down"), "ghost")
+              : "",
+            b("removeRow:" + i, tr("Hapus", "Delete"), "ghost"),
+          ) +
+          "</fieldset>",
+      )
+      .join("") +
+    b("moreRow", "+ " + tr("Tambah ", "Add ") + recordTitle(s), "outline") +
+    (g.extra
+      ? field(
+          "legacy",
+          tr("Teks lama / hasil terjemahan", "Previous text / translation"),
+          g.extra,
+          "area",
+        )
+      : "") +
+    '<p class="err" id="recordError"></p>'
   );
 }
 function prices(onHome = false) {
@@ -356,11 +913,16 @@ function prices(onHome = false) {
 }
 const profileFields = () => [
   ["nama", tr("Nama lengkap", "Full name") + " *", "Andi Pratama"],
+  [
+    "role" + L(),
+    tr("Jabatan yang dituju", "Target job title") + " · " + lang.toUpperCase(),
+    "Data Analyst",
+  ],
   ["email", "Email", "andi@example.com"],
   ["hp", tr("Nomor telepon", "Phone"), "08123456789"],
   ["city", tr("Kota domisili", "City"), "Jakarta"],
-  ["link", "LinkedIn", ""],
-  ["web", tr("Portofolio", "Portfolio"), ""],
+  ["link", "LinkedIn", "linkedin.com/in/andi"],
+  ["web", tr("Portofolio", "Portfolio"), "andi.example.com"],
 ];
 const dl = () =>
   row(
@@ -368,20 +930,6 @@ const dl = () =>
     b("lang:id", "Indonesia", lang === "id" ? "" : "outline"),
     b("lang:en", "English", lang === "en" ? "" : "outline"),
   );
-function paper(l = lang, c = cv) {
-  return (
-    '<div class="scroll"><article class="paper m' +
-    esc(c.template) +
-    '"><h3>' +
-    esc(c.nama || tr("Nama Anda", "Your name")) +
-    "</h3>" +
-    esc([c.email, c.hp, c.city, c.link, c.web].filter(Boolean).join(" | ")) +
-    CVP.lines(c, l)
-      .map(([h, v]) => "<h4>" + h + "</h4>" + esc(v))
-      .join("") +
-    "</article></div>"
-  );
-}
 function cvValid() {
   if (
     !cv.nama.trim() ||
@@ -404,6 +952,10 @@ function builder() {
     ],
     f = cv[L()],
     v = f[step - 1] || "";
+  steps[6] = tr(
+    "Sertifikasi, prestasi & referensi",
+    "Certifications, awards & references",
+  );
   let edit =
     step === 0
       ? "<p>" +
@@ -417,7 +969,8 @@ function builder() {
             field("cv." + k, t, cv[k], k === "email" ? "email" : "text", s),
           )
           .join("") +
-        "</div>"
+        "</div>" +
+        portrait()
       : step === 7
         ? "<h3>" +
           Math.round(
@@ -434,46 +987,62 @@ function builder() {
               b("step:" + i, (i && !f[i - 1] ? "○ " : "✓ ") + t, "ghost"),
             )
             .join("")
-        : "<p>" +
-          tr(
-            "Gunakan fakta yang bisa Anda jelaskan saat wawancara. Mulai dengan kata kerja seperti Mengelola, Merancang, atau Meningkatkan.",
-            "Use verifiable facts. Start with action verbs like Managed, Designed, or Improved.",
-          ) +
-          "</p>" +
-          field(
-            "section." + (step - 1),
-            steps[step] + " · " + lang.toUpperCase(),
-            v,
-            "area",
-            doc(
+        : step === 1
+          ? "<p>" +
+            tr(
+              "Tulis bidang, pengalaman dan pencapaian paling relevan.",
+              "Describe your expertise, experience and key results.",
+            ) +
+            "</p>" +
+            field(
+              "section.0",
+              steps[step] + " · " + lang.toUpperCase(),
+              v,
+              "area",
+              doc("Ringkasan 2–3 kalimat", "2–3 sentence summary"),
+            ) +
+            b(
+              "ai:summary",
+              "✦ " + tr("Bantu tulis", "Improve writing"),
+              "outline",
+            )
+          : records(step);
+  if (step === 6)
+    edit +=
+      "<details " +
+      (cv.refName0 || cv.refName1 ? "open" : "") +
+      "><summary>" +
+      tr(
+        "Referensi profesional (opsional)",
+        "Professional references (optional)",
+      ) +
+      "</summary><p>" +
+      tr(
+        "Cantumkan kontak hanya dengan izin pemiliknya.",
+        "Include contacts only with permission.",
+      ) +
+      "</p>" +
+      [0, 1]
+        .map(
+          (n) =>
+            '<fieldset class="history"><legend>' +
+            tr("Referensi ", "Reference ") +
+            (n + 1) +
+            "</legend>" +
+            [
+              ["refName", tr("Nama", "Name")],
               [
-                "Ringkasan 2–3 kalimat",
-                "Institusi • Jurusan • Tahun",
-                "Posisi • Perusahaan • Periode dan hasil",
-                "Excel, SQL, Bahasa Inggris",
-                "Proyek, peran dan kontribusi",
-                "Penerbit dan tahun",
-              ][step - 1],
-              [
-                "2–3 sentence summary",
-                "School • Major • Year",
-                "Role • Employer • Dates and results",
-                "Excel, SQL",
-                "Project, role and outcomes",
-                "Issuer and year",
-              ][step - 1],
-            ),
-          ) +
-          (step === 1
-            ? b(
-                "ai:summary",
-                "✦ " + tr("Bantu tulis", "Improve writing"),
-                "outline",
-              )
-            : row(
-                b("entry", tr("Tambah entri", "Add entry"), "outline", "plus"),
-                b("sort", tr("Atur urutan", "Reorder"), "ghost"),
-              ));
+                "refRole" + L(),
+                tr("Jabatan dan perusahaan", "Position and company"),
+              ],
+              ["refContact", tr("Email atau telepon", "Email or phone")],
+            ]
+              .map(([k, t]) => field("cv." + k + n, t, cv[k + n]))
+              .join("") +
+            "</fieldset>",
+        )
+        .join("") +
+      "</details>";
   return (
     title(
       steps[step],
@@ -765,6 +1334,9 @@ async function ai(kind) {
       throw Error("Periksa terjemahan manual.");
     lang = dest;
     cv[L()] = ar;
+    if (cv.historyCV) delete cv.historyCV[L()];
+    delete cv["groups" + L()];
+    set("lang", lang);
   } else if (kind === "summary") cv[L()][0] = out;
   else job[dest][kind] = out;
   persist();
@@ -811,6 +1383,16 @@ function review() {
   let p = selected(),
     ls = p.JumlahBahasa === 2 ? ["id", "en"] : [lang];
   for (let l of ls) {
+    for (let j = 2; j <= 6; j++) {
+      let msg = recordError(j, l === "id" ? "idn" : "en");
+      if (msg) {
+        lang = l;
+        step = j;
+        go("build");
+        return toast(msg);
+      }
+    }
+    CVP.layout(cv, l);
     if (!CVP.lines(cv, l).length) {
       lang = l;
       step = 1;
@@ -1548,9 +2130,16 @@ const pages = {
     toolCards(),
   templates: () =>
     title(
-      tr("Pilih template CV ATS", "Select a CV template"),
+      tr("Pilih template CV", "Select a CV template"),
       "ID / EN · " + tr("Mulai", "From") + " Rp10.000",
-    ) + gallery(),
+    ) +
+    "<p>" +
+    tr(
+      "Untuk portal ATS, pilih tata letak satu kolom seperti Estelle Classic atau Rachel. Foto bersifat opsional.",
+      "For ATS portals, choose a single column like Estelle Classic or Rachel. Photos are optional.",
+    ) +
+    "</p>" +
+    gallery(),
   build: builder,
   preview,
   letter,
@@ -1719,30 +2308,7 @@ async function act(a) {
   if (route === "admin") return adminUI.action(k, v);
   switch (k) {
     case "look":
-      modal(
-        paper(lang, {
-          ...fresh(),
-          template: v,
-          nama: "Andi Pratama",
-          email: "andi@example.com",
-          idn: [
-            "Analis data dengan fokus pada operasional.",
-            "S1 Statistika",
-            "Analis · 2024",
-            "Excel, SQL",
-            "Riset pasar",
-            "Sertifikat SQL",
-          ],
-          en: [
-            "Operations analyst",
-            "Statistics",
-            "Analyst · 2024",
-            "Excel, SQL",
-            "Market research",
-            "SQL",
-          ],
-        }) + b("pick:" + v, tr("Pilih", "Select")),
-      );
+      modal(paper(lang, sample(v)) + b("pick:" + v, tr("Pilih", "Select")));
       break;
     case "pick":
       cv.template = v;
@@ -1762,71 +2328,59 @@ async function act(a) {
       break;
     case "next":
       if (!step) cvValid();
+      if (step >= 2 && step <= 6 && recordError(step))
+        throw Error(recordError(step));
       step++;
       render();
       window.scrollTo(0, 0);
       break;
-    case "entry":
-      modal(
-        title(tr("Tambah entri", "New entry")) +
-          field("item", "Judul / Institusi") +
-          field("from", "Mulai", "", "month") +
-          field("to", "Selesai (kosong jika masih aktif)", "", "month") +
-          field("note", "Detail", "", "area") +
-          b("additem", "Simpan"),
-      );
-      break;
-    case "additem": {
-      let [name, from, to, note] = [...dlg.querySelectorAll("[data-k]")].map(
-        (el) => el.value,
-      );
-      if (!name || (from && to && to < from))
-        throw Error("Periksa judul dan tanggal.");
-      let month = (t) =>
-        t
-          ? new Date(t + "-01").toLocaleDateString(lang, {
-              month: "long",
-              year: "numeric",
-              timeZone: "UTC",
-            })
-          : doc("Sekarang", "Present");
-      let txt = [name, from ? month(from) + " – " + month(to) : "", note]
-        .filter(Boolean)
-        .join(" • ");
-      cv[L()][step - 1] = [cv[L()][step - 1], txt].filter(Boolean).join("\n");
+
+    case "clearphoto":
+      delete cv.photo;
       persist();
-      dlg.close();
+      render();
+      break;
+    case "copyrows": {
+      const g = ensure(step);
+      if (
+        cv[L()][step - 1] &&
+        !confirm(tr("Ganti isi bagian ini?", "Replace this section?"))
+      )
+        return;
+      Object.assign(
+        g,
+        structuredClone(group(step, L() === "en" ? "idn" : "en")),
+      );
+      syncSection(step);
+      persist();
       render();
       break;
     }
-    case "sort":
-      modal(
-        cv[L()][step - 1]
-          .split("\n")
-          .map((t, j) =>
-            card(
-              esc(t) +
-                row(
-                  b("up:" + j, "↑"),
-                  b("down:" + j, "↓"),
-                  b("del:" + j, "Hapus", "danger"),
-                ),
-            ),
-          )
-          .join(""),
-      );
-      break;
-    case "up":
-    case "down":
-    case "del": {
-      let arr = cv[L()][step - 1].split("\n");
-      let item = arr.splice(i, 1)[0];
-      if (k !== "del")
-        arr.splice(Math.max(0, i + (k === "up" ? -1 : 1)), 0, item);
-      cv[L()][step - 1] = arr.join("\n");
+    case "earlier":
+    case "later":
+    case "moreRow":
+    case "removeRow": {
+      const g = ensure(step),
+        rows = g.rows;
+      if (k === "moreRow") rows.push({});
+      else if (k === "removeRow") {
+        if (
+          Object.values(rows[i]).some(Boolean) &&
+          !confirm(tr("Hapus entri ini?", "Delete this entry?"))
+        )
+          return;
+        rows.splice(i, 1);
+      } else
+        rows.splice(i + (k === "earlier" ? -1 : 1), 0, rows.splice(i, 1)[0]);
+      syncSection(step);
       persist();
       render();
-      return act("sort");
+      if (k === "moreRow")
+        document
+          .querySelectorAll(".history")
+          [rows.length - 1]?.querySelector("input")
+          ?.focus();
+      break;
     }
     case "save":
       await save("cv", cv);
@@ -1858,7 +2412,11 @@ async function act(a) {
       let p = selected();
       request = request || uid();
       order = await api("checkout", {
-        cv,
+        cv: {
+          ...cv,
+          historyCV: undefined,
+          photo: withPhoto(cv) ? cv.photo : undefined,
+        },
         lang,
         job: p.TermasukSurat ? job : null,
         amount: p.Harga,
@@ -2060,6 +2618,28 @@ document.addEventListener("input", (e) => {
     val = el.value;
   if (!k) return;
   let [a, v] = k.split(".");
+  if (a === "record" || a === "legacy") {
+    const g = ensure(step);
+    if (a === "legacy") g.extra = val;
+    else {
+      const r = g.rows[+v],
+        key = k.split(".")[2];
+      r[key] = key === "current" ? el.checked : val;
+      if (key === "current" && el.checked) delete r.to;
+    }
+    syncSection(step);
+    try {
+      persist();
+    } catch {
+      toast("Penyimpanan penuh.");
+    }
+    if (el.type === "checkbox") render();
+    else {
+      $("#preview").innerHTML = paper();
+      $("#recordError").textContent = recordError(step);
+    }
+    return;
+  }
   if (a === "search") {
     document
       .querySelectorAll(".tool")
@@ -2102,6 +2682,7 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", async (e) => {
   try {
+    if (e.target.id === "cvphoto") await readPhoto(e.target.files[0]);
     if (e.target.id === "atsfile") {
       ats = await (await import("./pdf.js")).extract(e.target.files[0]);
       render();
