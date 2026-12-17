@@ -1,3 +1,17 @@
+import {
+  fixed,
+  mirror,
+  mark,
+  other,
+  rearrange,
+  pending,
+  angles,
+  facts,
+  deviceTranslate,
+  verifyTranslations,
+  outline,
+  deviceSummary,
+} from "./bilingual.js";
 import icons from "./icons.js";
 import { api, cached, read, token, forget, demo } from "./api.js";
 const $ = (q) => document.querySelector(q),
@@ -19,7 +33,8 @@ const esc = (s) =>
 let lang = get("lang", "id"),
   en = get("ui", false),
   L = () => (lang === "en" ? "en" : "idn"),
-  tr = (i, e) => (en ? e : i),
+  tr = (i, e) =>
+    (["build", "preview"].includes(route) ? lang === "en" : en) ? e : i,
   doc = (i, e) => (lang === "en" ? e : i);
 const fmt = (n) => "Rp" + Number(n).toLocaleString("id-ID"),
   date = (s) =>
@@ -812,7 +827,6 @@ function recordError(s, key = L()) {
 }
 function records(s) {
   const g = ensure(s),
-    other = L() === "en" ? "idn" : "en",
     repeat = [2, 3, 5].includes(s);
   return (
     "<p>" +
@@ -823,14 +837,6 @@ function records(s) {
     " · " +
     lang.toUpperCase() +
     "</p>" +
-    (group(s, other)?.rows.some((r) => Object.values(r).some(Boolean))
-      ? b(
-          "copyrows",
-          tr("Salin riwayat dari ", "Copy entries from ") +
-            (other === "en" ? "EN" : "ID"),
-          "outline",
-        )
-      : "") +
     g.rows
       .map(
         (r, i) =>
@@ -944,10 +950,310 @@ function cvValid() {
       ),
     );
 }
+const sequence = [0, 2, 3, 4, 5, 6, 1, 7];
+let summaryBackup,
+  translationBusy = false,
+  summaryBusy = false,
+  localNotice = "",
+  translationId = 0;
+const inputLanguage = () => ["preview", "build"].includes(route);
+function languageStatus() {
+  if (translationBusy)
+    return (
+      '<p role="status" class="translation">' +
+      doc(
+        "Sedang menerjemahkan… Anda tetap bisa mengedit.",
+        "Translating… You can keep editing.",
+      ) +
+      "</p>"
+    );
+  if (!pending(cv, L())) return "";
+  return (
+    '<div class="translation" role="status">' +
+    doc(
+      "Terjemahan awal memakai kamus lokal. Tinjau teks yang masih berbahasa Inggris.",
+      "Some text may still be in Indonesian. The initial draft uses a local glossary.",
+    ) +
+    b(
+      "retryTranslation",
+      doc("Coba terjemahkan lagi", "Retry translation"),
+      "ghost",
+    ) +
+    "</div>"
+  );
+}
+function regeneratePreview() {
+  if ($("#preview")) $("#preview").innerHTML = paper();
+  if ($("#languageStatus")) $("#languageStatus").innerHTML = languageStatus();
+}
+function changeLang(target) {
+  lang = target;
+  set("lang", target);
+  request = "";
+  localNotice = "";
+}
+async function switchLanguage(target, retry = false) {
+  if (target === lang && !retry && !pending(cv, L())) return;
+  changeLang(target);
+  const run = ++translationId,
+    initial = cv,
+    dest = L(),
+    tasks = mirror(cv, dest, syncSection);
+  const live = () => cv === initial && lang === target && run === translationId;
+  translationBusy = !!tasks.length;
+  persist();
+  render();
+  if (!tasks.length) return;
+  try {
+    const provider = await consentFor("fields", live);
+    if (!live()) return;
+    const batches = [];
+    let batch = [],
+      size = 2;
+    for (let item of tasks) {
+      const len = JSON.stringify(item.raw).length + 1;
+      if (len > 8800) continue;
+      if (size + len > 6400 && batch.length) {
+        batches.push(batch);
+        batch = [];
+        size = 2;
+      }
+      batch.push(item);
+      size += len;
+    }
+    if (batch.length) batches.push(batch);
+    for (const items of batches) {
+      if (!live()) return;
+      const raw = items.map((i) => i.raw);
+      let out = provider
+        ? JSON.parse(
+            (
+              await api("ai", {
+                kind: "fields",
+                text: JSON.stringify(raw),
+                lang: target,
+                version: provider.aiVersion,
+                consent: true,
+              })
+            ).replace(/```(json)?/gi, ""),
+          )
+        : await deviceTranslate(raw, target);
+      if (!out || !live()) return;
+      verifyTranslations(raw, out);
+      items.forEach((x, i) => x.apply(out[i]));
+      for (let j = 2; j <= 6; j++) if (group(j)) syncSection(j);
+      persist();
+    }
+  } catch (e) {
+    if (live()) toast(e.message);
+  } finally {
+    if (run === translationId) translationBusy = false;
+    if (live()) {
+      if (
+        document.activeElement.matches("input,textarea,select") &&
+        route === "build"
+      ) {
+        for (const el of document.querySelectorAll("[data-k]")) {
+          let [kind, k, f] = el.dataset.k.split(".");
+          if (el.type === "checkbox") continue;
+          if (kind === "record") el.value = group(step)?.rows[k]?.[f] ?? "";
+          if (kind === "legacy") el.value = group(step)?.extra || "";
+          if (kind === "section") el.value = cv[dest][k] || "";
+          if (kind === "cv" && k === "role" + dest) el.value = cv[k] || "";
+        }
+        regeneratePreview();
+      } else if (inputLanguage() && !dlg.open) render();
+    }
+  }
+}
+const grants = new Set();
+async function consentFor(kind, live) {
+  if (!url || demo) return;
+  const info = await read("catalog");
+  if (!live() || !info?.ai?.length) return;
+  const scope = JSON.stringify([cv.id, info.aiVersion, info.ai, kind]);
+  if (grants.has(scope)) return info;
+  const prompt =
+    kind === "fields"
+      ? doc(
+          "Terjemahkan teks CV otomatis setiap kali berganti bahasa untuk draf ini selama tab terbuka?",
+          "Automatically translate CV text when switching languages for this draft while this tab is open?",
+        )
+      : doc(
+          "Izinkan pengiriman isi riwayat untuk membuat dan menulis ulang ringkasan draf ini selama tab terbuka?",
+          "Allow this draft’s career details to be sent for summaries and rewrites while this tab is open?",
+        );
+  if (
+    !confirm(
+      prompt +
+        "\n\n" +
+        doc(
+          "Penyedia dan cadangan berikut dapat menerima teks. Nama profil, foto, dan kolom kontak tidak dikirim. Hapus data sensitif dari uraian. Batal untuk memakai mode lokal.",
+          "These providers and backups may receive text. Profile name, photo and contact fields are excluded. Remove sensitive details from descriptions. Cancel to use local mode.",
+        ) +
+        "\n" +
+        info.ai.map((x) => x.nama + " (" + x.host + ")").join("\n"),
+    )
+  )
+    return;
+  grants.add(scope);
+  return info;
+}
+function summaryEditor() {
+  const k = L(),
+    value = cv[k][0],
+    pos = cv["angle" + k] ?? 0;
+  return (
+    '<div class="summaryTool"><p>' +
+    doc(
+      "Buat ringkasan dari riwayat yang sudah diisi. Pilih fokus untuk versi berikutnya, lalu sesuaikan teks sebelum meninjau CV.",
+      "Use your career details to create a summary. Pick a focus for the next version, then edit the text before reviewing your CV.",
+    ) +
+    "</p>" +
+    field(
+      "angle",
+      doc("Fokus versi berikutnya", "Next focus"),
+      pos,
+      angles.map((a, i) => [i, a[+(lang === "en")]]),
+    ) +
+    row(
+      b(
+        "ai:summary",
+        summaryBusy
+          ? doc("Menyusun…", "Writing…")
+          : value
+            ? doc("✦ Buat ulang", "✦ Regenerate")
+            : doc("✦ Buat ringkasan AI", "✦ Generate AI summary"),
+      ),
+      summaryBackup?.cv === cv && summaryBackup.k === k
+        ? b("restoreSummary", doc("Urungkan", "Undo"), "outline")
+        : "",
+    ) +
+    '<small role="status">' +
+    esc(
+      localNotice ||
+        (!url || demo
+          ? doc(
+              "Jika AI perangkat tidak tersedia, editor membuat draf sederhana dari data Anda.",
+              "If on-device AI is unavailable, the editor builds a simple draft from your details.",
+            )
+          : ""),
+    ) +
+    "</small>" +
+    field(
+      "section.0",
+      doc("Ringkasan profesional · ID", "Professional summary · EN"),
+      value,
+      "area",
+      doc(
+        "Buat otomatis atau tulis sendiri di sini.",
+        "Generate or write your own summary here.",
+      ),
+    ) +
+    "</div>"
+  );
+}
+async function generateSummary() {
+  if (summaryBusy || translationBusy)
+    return toast(
+      doc(
+        "Tunggu proses sebelumnya selesai.",
+        "Please wait for the current task.",
+      ),
+    );
+  const c = cv,
+    k = L(),
+    angle = c["angle" + k] ?? 0,
+    prior = c[k][0],
+    data = facts(c, k, angle);
+  if (!c[k].slice(1).some((s) => s.trim()))
+    return toast(
+      doc(
+        "Isi sedikitnya satu riwayat atau keahlian dahulu.",
+        "Enter some experience, education or skills first.",
+      ),
+    );
+  const live = () =>
+    cv === c &&
+    L() === k &&
+    route === "build" &&
+    step === 1 &&
+    JSON.stringify(data) === JSON.stringify(facts(c, k, c["angle" + k] ?? 0)) &&
+    prior === c[k][0];
+  summaryBusy = true;
+  localNotice = "";
+  render();
+  try {
+    const provider = await consentFor("summary", live).catch(() => null);
+    if (!live()) return;
+    let result = "",
+      label = "";
+    try {
+      if (provider) {
+        result = await api("ai", {
+          kind: "summary",
+          text: JSON.stringify(data),
+          lang,
+          consent: true,
+          version: provider.aiVersion,
+        });
+        label = doc("Ringkasan AI", "AI summary");
+      } else {
+        result = await deviceSummary(data, lang);
+        label = doc("AI perangkat", "On-device AI");
+      }
+    } catch (err) {
+      if (live()) toast(err.message);
+    }
+    if (!live())
+      return toast(
+        doc("Perubahan manual dipertahankan.", "Your edits were preserved."),
+      );
+    if (!result?.trim()) {
+      if (provider && prior)
+        return toast(
+          doc(
+            "AI tidak tersedia. Ringkasan sebelumnya dipertahankan.",
+            "AI unavailable. Previous summary kept.",
+          ),
+        );
+      result = outline(c, k, angle);
+      label = doc("Draf lokal tanpa AI", "Local draft without AI");
+    }
+    result = result.trim();
+    if (!result || prior.trim() === result) {
+      c["angle" + k] = (angle + 1) % angles.length;
+      persist();
+      return toast(
+        doc(
+          "Hasil serupa. Coba fokus berikutnya atau tambahkan detail.",
+          "Similar result. Try another focus or add details.",
+        ),
+      );
+    }
+    summaryBackup = { cv: c, k, value: prior, angle };
+    mark(c, k, "summary");
+    c[k][0] = result;
+    c["angle" + k] = (angle + 1) % angles.length;
+    localNotice =
+      label +
+      " · " +
+      angles[angle][+(lang === "en")] +
+      doc(
+        ". Periksa kembali fakta dan angka.",
+        ". Please verify facts and figures.",
+      );
+    persist();
+  } finally {
+    summaryBusy = false;
+    if (route === "build" && step === 1 && cv === c && L() === k) render();
+  }
+}
+
 function builder() {
   let steps = [
       tr("Informasi pribadi", "Personal information"),
-      ...CVP.labels[+en],
+      ...CVP.labels[+(lang === "en")],
       tr("Tinjau CV", "Review"),
     ],
     f = cv[L()],
@@ -981,31 +1287,18 @@ function builder() {
           "% " +
           tr("terisi", "filled") +
           "</h3>" +
-          steps
-            .slice(0, 7)
-            .map((t, i) =>
-              b("step:" + i, (i && !f[i - 1] ? "○ " : "✓ ") + t, "ghost"),
+          sequence
+            .slice(0, -1)
+            .map((i) =>
+              b(
+                "step:" + i,
+                (i && !f[i - 1] ? "○ " : "✓ ") + steps[i],
+                "ghost",
+              ),
             )
             .join("")
         : step === 1
-          ? "<p>" +
-            tr(
-              "Tulis bidang, pengalaman dan pencapaian paling relevan.",
-              "Describe your expertise, experience and key results.",
-            ) +
-            "</p>" +
-            field(
-              "section.0",
-              steps[step] + " · " + lang.toUpperCase(),
-              v,
-              "area",
-              doc("Ringkasan 2–3 kalimat", "2–3 sentence summary"),
-            ) +
-            b(
-              "ai:summary",
-              "✦ " + tr("Bantu tulis", "Improve writing"),
-              "outline",
-            )
+          ? summaryEditor()
           : records(step);
   if (step === 6)
     edit +=
@@ -1049,13 +1342,16 @@ function builder() {
       esc(
         cat.CV_Templates.find((t) => t.TemplateID === cv.template)?.Nama || "",
       ),
-      tr("Langkah ", "Step ") + (step + 1) + " / 8",
+      tr("Langkah ", "Step ") + (sequence.indexOf(step) + 1) + " / 8",
     ) +
     '<div class="split">' +
     card(
       dl() +
+        '<div id="languageStatus">' +
+        languageStatus() +
+        "</div>" +
         '<progress value="' +
-        (step + 1) +
+        (sequence.indexOf(step) + 1) +
         '" max="8"></progress>' +
         edit +
         '<small id="saved">' +
@@ -1085,6 +1381,9 @@ function preview() {
     paper() +
     card(
       dl() +
+        '<div id="languageStatus">' +
+        languageStatus() +
+        "</div>" +
         field(
           "cv.template",
           "Template",
@@ -1095,7 +1394,7 @@ function preview() {
           b("zoom:-1", "−"),
           b("zoom:1", "+"),
           b(
-            "ai:translate",
+            "lang:" + (lang === "en" ? "id" : "en"),
             doc("Terjemahkan ke EN", "Translate to ID"),
             "outline",
           ),
@@ -1270,22 +1569,15 @@ async function ai(kind) {
   const info = await read("catalog");
   if (!info?.ai?.length)
     throw Error("Belum ada penyedia AI aktif. Editor manual tetap tersedia.");
-  let dest = kind === "translate" ? (lang === "id" ? "en" : "id") : lang;
-  let text =
-    kind === "translate"
-      ? JSON.stringify(cv[L()])
-      : JSON.stringify({
-          profil: cv[L()],
-          ...(kind === "summary"
-            ? {}
-            : {
-                company: job.company,
-                role: job.role,
-                description: job.desc,
-                criteria: job.req,
-                tone: job.tone,
-              }),
-        });
+  let dest = lang,
+    text = JSON.stringify({
+      profil: cv[L()],
+      company: job.company,
+      role: job.role,
+      description: job.desc,
+      criteria: job.req,
+      tone: job.tone,
+    });
   if (
     !confirm(
       "Kirim teks profil atau lowongan ke layanan berikut? Saat gagal, teks dapat diteruskan ke layanan berikutnya. Hapus informasi sensitif dahulu.\n\n" +
@@ -1324,21 +1616,7 @@ async function ai(kind) {
     )
   )
     return;
-  if (kind === "translate") {
-    let ar = JSON.parse(out.replace(/```(json)?/g, ""));
-    if (
-      !Array.isArray(ar) ||
-      ar.length !== 6 ||
-      ar.some((x) => typeof x !== "string")
-    )
-      throw Error("Periksa terjemahan manual.");
-    lang = dest;
-    cv[L()] = ar;
-    if (cv.historyCV) delete cv.historyCV[L()];
-    delete cv["groups" + L()];
-    set("lang", lang);
-  } else if (kind === "summary") cv[L()][0] = out;
-  else job[dest][kind] = out;
+  job[dest][kind] = out;
   persist();
   render();
 }
@@ -1373,6 +1651,23 @@ function checkout() {
   );
 }
 function review() {
+  if (translationBusy) return toast("Tunggu terjemahan selesai.");
+  if (selected()?.JumlahBahasa === 2) {
+    const k = other(L());
+    mirror(cv, k, syncSection);
+    if (
+      pending(cv, k) &&
+      !confirm(
+        "Sebagian teks versi " +
+          (k === "en" ? "EN" : "ID") +
+          " perlu ditinjau. Lanjut ke pratinjau kedua bahasa? Tekan Batal untuk mencoba terjemahan otomatis.",
+      )
+    ) {
+      go("preview");
+      switchLanguage(k === "en" ? "en" : "id", true).catch(error);
+      return toast("Tinjau versi kedua sebelum memilih paket lagi.");
+    }
+  }
   try {
     cvValid();
   } catch {
@@ -1386,7 +1681,7 @@ function review() {
     for (let j = 2; j <= 6; j++) {
       let msg = recordError(j, l === "id" ? "idn" : "en");
       if (msg) {
-        lang = l;
+        changeLang(l);
         step = j;
         go("build");
         return toast(msg);
@@ -1394,13 +1689,13 @@ function review() {
     }
     CVP.layout(cv, l);
     if (!CVP.lines(cv, l).length) {
-      lang = l;
+      changeLang(l);
       step = 1;
       go("build");
       return toast("Lengkapi bagian CV " + l.toUpperCase());
     }
     if (p.TermasukSurat && !job[l].letter) {
-      lang = l;
+      changeLang(l);
       tab = "letter";
       go("letter");
       return toast("Lengkapi surat " + l.toUpperCase());
@@ -2156,7 +2451,7 @@ const pages = {
   admin: () => adminUI?.view() || "",
 };
 function render() {
-  document.documentElement.lang = en ? "en" : "id";
+  document.documentElement.lang = inputLanguage() ? lang : en ? "en" : "id";
   root.innerHTML =
     (route === "admin" ? "" : header()) +
     '<main class="' +
@@ -2212,6 +2507,7 @@ async function change() {
   route = location.hash.slice(1) || "home";
   if (!Object.hasOwn(pages, route)) route = "home";
   window.scrollTo(0, 0);
+  if (inputLanguage()) mirror(cv, L(), syncSection);
   if (route === "preview") track("preview");
   if (token && ["orders", "account", "history", "mine"].includes(route)) {
     let intended = route,
@@ -2299,10 +2595,17 @@ async function act(a) {
     i = +v;
   if (k === "close") return dlg.close();
   if (k === "lang") {
-    lang = v;
-    set("lang", v);
-    request = "";
-    return render();
+    if (
+      !inputLanguage() &&
+      !["pricing", "templates", "home", "mine"].includes(route)
+    ) {
+      changeLang(v);
+      mirror(cv, L(), syncSection);
+      persist();
+      render();
+      return;
+    }
+    return switchLanguage(v);
   }
   if (route === "pdf" && k.startsWith("pdf")) return pdf.action(k, i);
   if (route === "admin") return adminUI.action(k, v);
@@ -2317,20 +2620,34 @@ async function act(a) {
       track("draft");
       go("build");
       break;
+    case "retryTranslation":
+      return switchLanguage(lang, true);
+    case "restoreSummary": {
+      if (summaryBackup?.cv === cv && summaryBackup.k === L()) {
+        cv[L()][0] = summaryBackup.value;
+        cv["angle" + L()] = summaryBackup.angle;
+        mark(cv, L(), "summary");
+        summaryBackup = null;
+        localNotice = "";
+        persist();
+        render();
+      }
+      break;
+    }
     case "step":
       step = i;
       render();
       break;
     case "prev":
       if (!step) return go("templates");
-      step--;
+      step = sequence[sequence.indexOf(step) - 1];
       render();
       break;
     case "next":
       if (!step) cvValid();
       if (step >= 2 && step <= 6 && recordError(step))
         throw Error(recordError(step));
-      step++;
+      step = sequence[sequence.indexOf(step) + 1];
       render();
       window.scrollTo(0, 0);
       break;
@@ -2340,38 +2657,37 @@ async function act(a) {
       persist();
       render();
       break;
-    case "copyrows": {
-      const g = ensure(step);
-      if (
-        cv[L()][step - 1] &&
-        !confirm(tr("Ganti isi bagian ini?", "Replace this section?"))
-      )
-        return;
-      Object.assign(
-        g,
-        structuredClone(group(step, L() === "en" ? "idn" : "en")),
-      );
-      syncSection(step);
-      persist();
-      render();
-      break;
-    }
     case "earlier":
     case "later":
     case "moreRow":
     case "removeRow": {
+      if (translationBusy) {
+        translationId++;
+        translationBusy = false;
+      }
       const g = ensure(step),
         rows = g.rows;
-      if (k === "moreRow") rows.push({});
-      else if (k === "removeRow") {
+      if (k === "moreRow") {
+        rearrange(cv, step, L(), i, k);
+        rows.push({});
+      } else if (k === "removeRow") {
         if (
           Object.values(rows[i]).some(Boolean) &&
-          !confirm(tr("Hapus entri ini?", "Delete this entry?"))
+          !confirm(
+            tr(
+              "Hapus entri ini di kedua bahasa?",
+              "Delete this entry in both languages?",
+            ),
+          )
         )
           return;
+        rearrange(cv, step, L(), i, k);
         rows.splice(i, 1);
-      } else
+      } else {
+        rearrange(cv, step, L(), i, k);
         rows.splice(i + (k === "earlier" ? -1 : 1), 0, rows.splice(i, 1)[0]);
+      }
+      if (group(step, other(L()))) syncSection(step, other(L()));
       syncSection(step);
       persist();
       render();
@@ -2405,6 +2721,7 @@ async function act(a) {
       review();
       break;
     case "pay": {
+      if (translationBusy) throw Error("Tunggu terjemahan selesai.");
       if (!me) {
         next = "pricing";
         return go("account");
@@ -2415,6 +2732,7 @@ async function act(a) {
         cv: {
           ...cv,
           historyCV: undefined,
+          bridge: undefined,
           photo: withPhoto(cv) ? cv.photo : undefined,
         },
         lang,
@@ -2494,6 +2812,7 @@ async function act(a) {
       }
       break;
     case "ai":
+      if (v === "summary") return generateSummary();
       return ai(v);
     case "usecv":
       ats = cv[L()].join("\n");
@@ -2532,6 +2851,8 @@ async function act(a) {
       break;
     case "newcv":
       saveLocal();
+      summaryBackup = null;
+      localNotice = "";
       cv = fresh();
       job = newJob();
       persist();
@@ -2539,6 +2860,8 @@ async function act(a) {
       break;
     case "duplicate":
     case "edit":
+      summaryBackup = null;
+      localNotice = "";
       cv = structuredClone(list()[i]);
       if (k === "duplicate") {
         cv.id = uid();
@@ -2620,12 +2943,22 @@ document.addEventListener("input", (e) => {
   let [a, v] = k.split(".");
   if (a === "record" || a === "legacy") {
     const g = ensure(step);
-    if (a === "legacy") g.extra = val;
-    else {
+    if (a === "legacy") {
+      mark(cv, L(), step + ".extra");
+      g.extra = val;
+    } else {
       const r = g.rows[+v],
         key = k.split(".")[2];
+      mark(cv, L(), step + "." + v + "." + key);
       r[key] = key === "current" ? el.checked : val;
-      if (key === "current" && el.checked) delete r.to;
+      if (key === "current" && el.checked) r.to = "";
+      const paired = group(step, other(L()));
+      if (paired && fixed.has(key)) {
+        const partner = (paired.rows[+v] ??= {});
+        partner[key] = r[key];
+        if (key === "current" && r.current) partner.to = "";
+        syncSection(step, other(L()));
+      }
     }
     syncSection(step);
     try {
@@ -2655,13 +2988,23 @@ document.addEventListener("input", (e) => {
     render();
     return;
   }
+  if (a === "angle") {
+    cv["angle" + L()] = +val;
+    persist();
+    return;
+  }
   if (a === "ats") ats = val;
   else if (a === "vacancy") vacancy = val;
   else if (a === "sal") {
     sal[v] = val;
     if (el.tagName === "SELECT") render();
   } else if (["cv", "section", "job", "output"].includes(a)) {
-    if (a === "section") cv[L()][+v] = val;
+    if (a === "section") {
+      mark(cv, L(), "summary");
+      cv[L()][+v] = val;
+      localNotice = "";
+    }
+    if (a === "cv" && v === "role" + L()) mark(cv, L(), "role");
     if (a === "cv") cv[v] = val;
     if (a === "job") {
       if (["company", "role"].includes(v) && job[v] !== val) {
