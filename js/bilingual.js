@@ -1,3 +1,4 @@
+import { direct, safe, suspect, polish } from "./english.js";
 // Hanya teks deskriptif yang diterjemahkan. Nilai formulir lainnya disalin tanpa dikirim ke layanan AI.
 const phrases = [
   ["Berpengalaman sebagai", "Experienced as"],
@@ -117,7 +118,42 @@ const phrases = [
   ["sebanyak", "of"],
   ["dan", "and"],
 ];
+const exact = new Map(phrases.map(([a, b]) => [a.toLowerCase(), b]));
+function known(text) {
+  const lines = text.split(/\r?\n/).map((s) => direct(s, exact));
+  return lines.includes(null) ? null : lines.join("\n");
+}
+export async function toEnglish(raw, suggestion) {
+  const cache = new Map();
+  async function line(s) {
+    let preset = direct(s, exact);
+    if (preset !== null) return preset;
+    if (!cache.has(s))
+      cache.set(
+        s,
+        import("./neural.js").then((m) => m.english(s.trim())),
+      );
+    const result = polish(s, await cache.get(s));
+    if (!safe(s, result)) return null;
+    return result;
+  }
+  return Promise.all(
+    raw.map(async (v, i) => {
+      const choice = suggestion?.[i];
+      if (choice && safe(v, choice) && !/juara \d/i.test(v)) return choice;
+      try {
+        const lines = await Promise.all(v.split(/\r?\n/).map(line));
+        if (lines.includes(null)) return null;
+        const result = lines.join("\n");
+        return safe(v, result) ? result : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+}
 function glossary(text, english) {
+  if (english) return known(text) ?? text;
   let entries = phrases
     .map((pair) => (english ? pair : pair.slice().reverse()))
     .sort((a, b) => b[0].length - a[0].length);
@@ -227,7 +263,8 @@ export function mirror(c, dst, sync) {
       else if (raw === undefined && b[bk] !== undefined) a[ak] = b[bk];
       return;
     }
-    if (state === "manual" || state?.startsWith(src) || state === dst) return;
+    if (state === "manual" || state?.startsWith(src)) return;
+    if (state === dst && !(dst === "en" && !c.english14)) return;
     if (!state && b[bk]) {
       if (raw) m[path] = "manual";
       return;
@@ -239,13 +276,14 @@ export function mirror(c, dst, sync) {
       }
       return;
     }
-    if (state !== dst + "?") {
+    if (state !== dst + "?" || dst === "en") {
       b[bk] = glossary(raw, dst === "en");
       m[path] = dst + "?";
     }
     const original = b[bk];
     tasks.push({
       raw,
+      path,
       apply(value) {
         if (m[path] !== dst + "?" || a[ak] !== raw || b[bk] !== original)
           return;
@@ -257,9 +295,18 @@ export function mirror(c, dst, sync) {
   pair("role", c, "role" + src, c, "role" + dst);
   pair("summary", c[src], 0, c[dst], 0);
   for (let i = 0; i < 2; i++) {
-    const value = c["refRole" + src + i];
-    if (value && !c["refRole" + dst + i])
-      c["refRole" + dst + i] = glossary(value, dst === "en");
+    const a = "refRole" + src + i,
+      b = "refRole" + dst + i;
+    if (
+      dst === "en" &&
+      !c.english14 &&
+      c[b] &&
+      c[a] &&
+      suspect(c[b]) &&
+      !m["ref" + i]
+    )
+      m["ref" + i] = "en?";
+    pair("ref" + i, c, a, c, b);
   }
   c.historyCV ??= {};
   c.historyCV[src] ??= {};
@@ -284,6 +331,7 @@ export function mirror(c, dst, sync) {
     });
     sync(s, dst);
   }
+  if (dst === "en") c.english14 = true;
   return tasks;
 }
 export function pending(c, k) {

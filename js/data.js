@@ -370,7 +370,23 @@ var CVP = (() => {
       white = "#ffffff",
       role = c["role" + key] || "",
       name = c.nama || (eng ? "Your name" : "Nama Anda"),
-      contacts = [c.email, c.hp, c.city, c.link, c.web].filter(Boolean),
+      city = eng
+        ? (c.city || "").replace(
+            /\b(Jawa Barat|Jawa Tengah|Jawa Timur|Jakarta Selatan|Jakarta Barat|Jakarta Utara|Jakarta Timur|Jakarta Pusat)\b/gi,
+            (v) =>
+              ({
+                "jawa barat": "West Java",
+                "jawa tengah": "Central Java",
+                "jawa timur": "East Java",
+                "jakarta selatan": "South Jakarta",
+                "jakarta barat": "West Jakarta",
+                "jakarta timur": "East Jakarta",
+                "jakarta utara": "North Jakarta",
+                "jakarta pusat": "Central Jakarta",
+              })[v.toLowerCase()],
+          )
+        : c.city,
+      contacts = [c.email, c.hp, city, c.link, c.web].filter(Boolean),
       photo =
         portraits.includes(t) &&
         /^\/9j\/[a-zA-Z0-9+/=]{10,16000}$/.test(c.photo || "")
@@ -459,7 +475,7 @@ var CVP = (() => {
     }
     if (t === 1) {
       for (let [label, v] of [
-        [eng ? "Address" : "Alamat", c.city],
+        [eng ? "Address" : "Alamat", city],
         ["Email", c.email],
         [eng ? "Phone" : "Telepon", c.hp],
         ["LinkedIn", c.link],

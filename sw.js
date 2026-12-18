@@ -1,4 +1,4 @@
-const key = "cvpro-static-130",
+const key = "cvpro-static-140",
   assets = [
     "./",
     "./index.html",
@@ -13,6 +13,8 @@ const key = "cvpro-static-130",
     ...[
       "ai-setup",
       "bilingual",
+      "english",
+      "neural",
       "app",
       "icons",
       "config",

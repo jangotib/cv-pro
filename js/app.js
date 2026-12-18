@@ -1,3 +1,4 @@
+import { englishNumber, place, degrees, suspect } from "./english.js";
 import {
   fixed,
   mirror,
@@ -9,6 +10,7 @@ import {
   facts,
   deviceTranslate,
   verifyTranslations,
+  toEnglish,
   outline,
   deviceSummary,
 } from "./bilingual.js";
@@ -733,7 +735,7 @@ function formatRecord(r, s, key) {
       [
         null,
         null,
-        [r.degree, r.major],
+        [eng ? degrees[r.degree] || r.degree : r.degree, r.major],
         [r.position, r.team],
         [r.skill, r.level],
         [r.project, r.position],
@@ -761,11 +763,20 @@ function formatRecord(r, s, key) {
         }
       : {},
     sub = join([
-      join([r.school || r.company || r.issuer, r.city], ", "),
+      join(
+        [r.school || r.company || r.issuer, eng ? place(r.city) : r.city],
+        ", ",
+      ),
       mode[r.contract] || r.contract,
       mode[r.mode] || r.mode,
       r.number,
-      r.grade ? (eng ? "GPA " : "Nilai ") + r.grade : "",
+      r.grade
+        ? eng
+          ? (/^(SD|SMP|SMA|MA|SMK)$/.test(r.degree)
+              ? "Final grade: "
+              : "GPA ") + englishNumber(r.grade)
+          : "Nilai " + r.grade
+        : "",
     ]),
     bullets = join([r.note, r.result], "\n")
       .split("\n")
@@ -868,7 +879,9 @@ function records(s) {
                       ? " *"
                       : ""),
                   r[k],
-                  type,
+                  k === "degree" && L() === "en"
+                    ? type.map((v) => [v, degrees[v] || v])
+                    : type,
                   h,
                 ) +
                 "</div>" +
@@ -963,16 +976,39 @@ function languageStatus() {
       '<p role="status" class="translation">' +
       doc(
         "Sedang menerjemahkan… Anda tetap bisa mengedit.",
-        "Translating… You can keep editing.",
+        "Translating your CV… You can keep editing. The first translation may load a 27 MB language model.",
       ) +
       "</p>"
     );
   if (!pending(cv, L())) return "";
+  const labels = [
+    "",
+    "Summary",
+    "Education",
+    "Experience",
+    "Skills",
+    "Projects",
+    "Certifications",
+  ];
+  const incomplete = [
+    ...new Set(
+      Object.entries(cv.bridge || {})
+        .filter(([, v]) => v === "en?" || v === "en*")
+        .map(
+          ([key]) =>
+            labels[+key[0]] ||
+            { role: "Job title", summary: "Summary" }[key] ||
+            "References",
+        ),
+    ),
+  ].join(", ");
   return (
     '<div class="translation" role="status">' +
     doc(
       "Terjemahan awal memakai kamus lokal. Tinjau teks yang masih berbahasa Inggris.",
-      "Some text may still be in Indonesian. The initial draft uses a local glossary.",
+      "Review the following sections before downloading. Translation could not be verified for " +
+        incomplete +
+        ".",
     ) +
     b(
       "retryTranslation",
@@ -1005,7 +1041,7 @@ async function switchLanguage(target, retry = false) {
   render();
   if (!tasks.length) return;
   try {
-    const provider = await consentFor("fields", live);
+    const provider = await consentFor("fields", live).catch(() => null);
     if (!live()) return;
     const batches = [];
     let batch = [],
@@ -1025,22 +1061,35 @@ async function switchLanguage(target, retry = false) {
     for (const items of batches) {
       if (!live()) return;
       const raw = items.map((i) => i.raw);
-      let out = provider
-        ? JSON.parse(
-            (
-              await api("ai", {
-                kind: "fields",
-                text: JSON.stringify(raw),
-                lang: target,
-                version: provider.aiVersion,
-                consent: true,
-              })
-            ).replace(/```(json)?/gi, ""),
-          )
-        : await deviceTranslate(raw, target);
+      let out;
+      try {
+        out = provider
+          ? JSON.parse(
+              (
+                await api("ai", {
+                  kind: "fields",
+                  text: JSON.stringify(raw),
+                  lang: target,
+                  version: provider.aiVersion,
+                  consent: true,
+                })
+              ).replace(/```(json)?/gi, ""),
+            )
+          : await deviceTranslate(raw, target);
+      } catch (e) {
+        if (target !== "en") throw e;
+      }
+      if (!live()) return;
+      if (target === "en")
+        out = await toEnglish(
+          raw,
+          Array.isArray(out) && out.length === raw.length ? out : undefined,
+        );
+      else if (out) verifyTranslations(raw, out);
       if (!out || !live()) return;
-      verifyTranslations(raw, out);
-      items.forEach((x, i) => x.apply(out[i]));
+      items.forEach((x, i) => {
+        if (out[i]) x.apply(out[i]);
+      });
       for (let j = 2; j <= 6; j++) if (group(j)) syncSection(j);
       persist();
     }
@@ -1221,6 +1270,15 @@ async function generateSummary() {
       label = doc("Draf lokal tanpa AI", "Local draft without AI");
     }
     result = result.trim();
+    if (k === "en" && suspect(result)) {
+      const replacement = outline(c, k, angle);
+      if (!replacement || suspect(replacement))
+        return toast(
+          "Check the English translation of your work and education first.",
+        );
+      result = replacement;
+      label = "Local draft";
+    }
     if (!result || prior.trim() === result) {
       c["angle" + k] = (angle + 1) % angles.length;
       persist();
@@ -1650,23 +1708,32 @@ function checkout() {
     )
   );
 }
-function review() {
+async function review() {
   if (translationBusy) return toast("Tunggu terjemahan selesai.");
-  if (selected()?.JumlahBahasa === 2) {
-    const k = other(L());
-    mirror(cv, k, syncSection);
-    if (
-      pending(cv, k) &&
-      !confirm(
-        "Sebagian teks versi " +
-          (k === "en" ? "EN" : "ID") +
-          " perlu ditinjau. Lanjut ke pratinjau kedua bahasa? Tekan Batal untuk mencoba terjemahan otomatis.",
-      )
-    ) {
-      go("preview");
-      switchLanguage(k === "en" ? "en" : "id", true).catch(error);
-      return toast("Tinjau versi kedua sebelum memilih paket lagi.");
+  if (lang === "en" || selected()?.JumlahBahasa === 2) {
+    const tasks = mirror(cv, "en", syncSection);
+    if (tasks.length) {
+      if (lang !== "en") {
+        go("preview");
+        await switchLanguage("en", true);
+        return;
+      }
+      await switchLanguage("en", true);
+      if (pending(cv, "en")) {
+        go("preview");
+        return toast("Review untranslated fields before download.");
+      }
     }
+  }
+  if (selected()?.JumlahBahasa === 2 && lang === "en") {
+    mirror(cv, "idn", syncSection);
+    if (
+      pending(cv, "idn") &&
+      !confirm(
+        "Tinjau terjemahan bahasa Indonesia sebelum membayar. Lanjutkan ke pratinjau?",
+      )
+    )
+      return;
   }
   try {
     cvValid();
@@ -2507,7 +2574,14 @@ async function change() {
   route = location.hash.slice(1) || "home";
   if (!Object.hasOwn(pages, route)) route = "home";
   window.scrollTo(0, 0);
-  if (inputLanguage()) mirror(cv, L(), syncSection);
+  if (inputLanguage()) {
+    const work = mirror(cv, L(), syncSection);
+    if (lang === "en" && work.length && !translationBusy) {
+      switchLanguage("en", true).catch(error);
+      if (route === "preview") track("preview");
+      return;
+    }
+  }
   if (route === "preview") track("preview");
   if (token && ["orders", "account", "history", "mine"].includes(route)) {
     let intended = route,
@@ -2718,7 +2792,7 @@ async function act(a) {
       else go("pricing");
       break;
     case "review":
-      review();
+      await review();
       break;
     case "pay": {
       if (translationBusy) throw Error("Tunggu terjemahan selesai.");
@@ -2970,6 +3044,8 @@ document.addEventListener("input", (e) => {
     else {
       $("#preview").innerHTML = paper();
       $("#recordError").textContent = recordError(step);
+      if ($("#languageStatus"))
+        $("#languageStatus").innerHTML = languageStatus();
     }
     return;
   }
@@ -2988,6 +3064,7 @@ document.addEventListener("input", (e) => {
     render();
     return;
   }
+  if (a === "cv" && v.startsWith("refRole")) mark(cv, L(), "ref" + v.slice(-1));
   if (a === "angle") {
     cv["angle" + L()] = +val;
     persist();
@@ -3017,6 +3094,8 @@ document.addEventListener("input", (e) => {
     try {
       persist();
       if ($("#preview")) $("#preview").innerHTML = paper();
+      if ($("#languageStatus"))
+        $("#languageStatus").innerHTML = languageStatus();
       if (v === "template") render();
     } catch {
       toast("Penyimpanan penuh.");

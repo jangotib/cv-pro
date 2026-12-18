@@ -1,0 +1,26 @@
+CV Pro 1.4 • Penerjemahan di perangkat
+Bergamot Translator 0.4.9, BrowserMT contributors, MPL 2.0.
+Berkas translator.js dan worker/ berasal dari paket tanpa perubahan.
+https://registry.npmjs.org/@browsermt/bergamot-translator/-/bergamot-translator-0.4.9.tgz
+Kode sumber untuk penerjemah dan WebAssembly tersedia di
+https://github.com/browsermt/bergamot-translator/tree/v0.4.9
+https://github.com/browsermt/bergamot-translator/releases
+
+Firefox Translations, Mozilla, Indonesian → English v1.0. Model, shortlist, dan kosakata asli.
+https://github.com/mozilla/firefox-translations-models
+https://github.com/mozilla/translations
+https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records
+Lihat MPL-2.0.txt untuk teks lisensi.
+
+model.iden.intgemm.alphas.bin
+https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/411195b7-3320-4390-87b8-47efed847e45.bin
+SHA-256 eeed3d8c2c78ec7011b31b2419e1d2dfdf2a7cc0ee0dbb1fcd164c934cb5d328
+
+vocab.iden.spm
+https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a166d34f-91f1-46aa-bd74-3f0698cade5d.spm
+SHA-256 a2dd1462abd17cccbbf3fefc562131f06b293f8ff6a5efad73ebb0176810d835
+
+lex.50.50.iden.s2t.bin
+https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/b1ef3f20-d635-454f-8936-9d9d9dc52a95.bin
+SHA-256 7a543087d4e9c1fe2f6b6f735b5e31aeadab80235e734c0388278722042ee3a2
+
