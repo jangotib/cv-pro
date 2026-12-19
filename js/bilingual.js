@@ -1,176 +1,4 @@
-import { direct, safe, suspect, polish } from "./english.js";
-// Hanya teks deskriptif yang diterjemahkan. Nilai formulir lainnya disalin tanpa dikirim ke layanan AI.
-const phrases = [
-  ["Berpengalaman sebagai", "Experienced as"],
-  ["Latar pendidikan di", "Academic background at"],
-  ["Keahlian utama meliputi", "Core skills include"],
-  ["Terlibat dalam", "Contributed to"],
-  ["Menargetkan posisi", "Seeking a role as"],
-  ["Pengalaman profesional", "Professional experience"],
-  ["Pencapaian utama", "Key achievement"],
-  ["Lulusan baru", "Recent graduate"],
-  ["Lulusan", "Graduate"],
-  ["Teknik Komputer", "Computer Engineering"],
-  ["Teknik Mesin", "Mechanical Engineering"],
-  ["Teknik Sipil", "Civil Engineering"],
-  ["Ilmu Komputer", "Computer Science"],
-  ["Ilmu Hukum", "Law"],
-  ["Psikologi", "Psychology"],
-  ["Pendidikan", "Education"],
-  ["Administrasi Bisnis", "Business Administration"],
-  ["Administrasi", "Administration"],
-  ["Sumber Daya Manusia", "Human Resources"],
-  ["Statistika", "Statistics"],
-  ["Desain Komunikasi Visual", "Visual Communication Design"],
-  ["Desainer Grafis", "Graphic Designer"],
-  ["Pengembang Web", "Web Developer"],
-  ["Perangkat lunak", "Software"],
-  ["Pengembang", "Developer"],
-  ["Manajer", "Manager"],
-  ["Kepala Cabang", "Branch Manager"],
-  ["Staf Keuangan", "Finance Officer"],
-  ["Manajemen Proyek", "Project Management"],
-  ["Manajemen Waktu", "Time Management"],
-  ["Pemecahan Masalah", "Problem Solving"],
-  ["Manajemen Tim", "Team Management"],
-  ["Keterampilan", "Skills"],
-  ["Pengalaman kerja", "Work experience"],
-  ["Magang", "Internship"],
-  ["Staf", "Staff"],
-  ["Keahlian", "Expertise"],
-  ["Bahasa", "Language"],
-  ["Strategi pemasaran digital", "Digital marketing strategy"],
-  ["Pemasaran digital", "Digital marketing"],
-  ["Membantu", "Assisted"],
-  ["Mengoptimalkan", "Optimized"],
-  ["Menganalisis", "Analyzed"],
-  ["Melakukan", "Conducted"],
-  ["Riset pasar", "Market research"],
-  ["Laporan penjualan", "Sales reports"],
-  ["Laporan bulanan", "Monthly reports"],
-  ["Laporan harian", "Daily reports"],
-  ["Data pelanggan", "Customer data"],
-  ["Kampanye iklan", "Advertising campaigns"],
-  ["Media sosial", "Social media"],
-  ["Anggaran iklan", "Advertising budget"],
-  ["Perusahaan", "Company"],
-  ["Kegiatan", "Activities"],
-  ["Sertifikasi", "Certification"],
-  ["Sertifikat", "Certificate"],
-  ["Penghargaan", "Award"],
-  ["Prestasi", "Achievements"],
-  ["Penjualan online", "Online sales"],
-  ["Dalam", "In"],
-  ["Tahun", "Years"],
-  ["Bulan", "Months"],
-  ["Minggu", "Weeks"],
-  ["dengan", "with"],
-  ["di", "at"],
-
-  ["Analis data", "Data analyst"],
-  ["Spesialis pemasaran digital", "Digital marketing specialist"],
-  ["Manajer pemasaran", "Marketing manager"],
-  ["Staf administrasi", "Administrative assistant"],
-  ["Manajer proyek", "Project manager"],
-  ["Layanan pelanggan", "Customer service"],
-  ["Akuntan", "Accountant"],
-  ["Teknik Informatika", "Informatics Engineering"],
-  ["Sistem Informasi", "Information Systems"],
-  ["Ilmu Komunikasi", "Communication Studies"],
-  ["Teknik Industri", "Industrial Engineering"],
-  ["Akuntansi", "Accounting"],
-  ["Manajemen", "Management"],
-  ["Keuangan", "Finance"],
-  ["Penjualan", "Sales"],
-  ["Pemasaran", "Marketing"],
-  ["Analisis data", "Data analysis"],
-  ["Kepemimpinan", "Leadership"],
-  ["Komunikasi", "Communication"],
-  ["Kerja sama tim", "Teamwork"],
-  ["Bahasa Inggris", "English"],
-  ["Bahasa Indonesia", "Indonesian"],
-  ["Mahir", "Advanced"],
-  ["Menengah", "Intermediate"],
-  ["Dasar", "Basic"],
-  ["Fasih", "Fluent"],
-  ["Penutur asli", "Native speaker"],
-  ["Bendahara", "Treasurer"],
-  ["Ketua", "Chairperson"],
-  ["Relawan", "Volunteer"],
-  ["Laporan penjualan bulanan", "Monthly sales reports"],
-  ["Laporan penjualan mingguan", "Weekly sales reports"],
-  ["Laporan keuangan", "Financial reports"],
-  ["Laporan pajak bulanan", "Monthly tax reports"],
-  ["Pelanggan", "Customers"],
-  ["Mengelola", "Managed"],
-  ["Memimpin", "Led"],
-  ["Menyusun", "Prepared"],
-  ["Membuat", "Created"],
-  ["Meningkatkan", "Increased"],
-  ["Menurunkan", "Reduced"],
-  ["Mengembangkan", "Developed"],
-  ["Menghemat biaya", "Cut costs"],
-  ["sebesar", "by"],
-  ["tim", "team"],
-  ["anggota", "members"],
-  ["orang", "people"],
-  ["beranggotakan", "of"],
-  ["sebanyak", "of"],
-  ["dan", "and"],
-];
-const exact = new Map(phrases.map(([a, b]) => [a.toLowerCase(), b]));
-function known(text) {
-  const lines = text.split(/\r?\n/).map((s) => direct(s, exact));
-  return lines.includes(null) ? null : lines.join("\n");
-}
-export async function toEnglish(raw, suggestion) {
-  const cache = new Map();
-  async function line(s) {
-    let preset = direct(s, exact);
-    if (preset !== null) return preset;
-    if (!cache.has(s))
-      cache.set(
-        s,
-        import("./neural.js").then((m) => m.english(s.trim())),
-      );
-    const result = polish(s, await cache.get(s));
-    if (!safe(s, result)) return null;
-    return result;
-  }
-  return Promise.all(
-    raw.map(async (v, i) => {
-      const choice = suggestion?.[i];
-      if (choice && safe(v, choice) && !/juara \d/i.test(v)) return choice;
-      try {
-        const lines = await Promise.all(v.split(/\r?\n/).map(line));
-        if (lines.includes(null)) return null;
-        const result = lines.join("\n");
-        return safe(v, result) ? result : null;
-      } catch {
-        return null;
-      }
-    }),
-  );
-}
-function glossary(text, english) {
-  if (english) return known(text) ?? text;
-  let entries = phrases
-    .map((pair) => (english ? pair : pair.slice().reverse()))
-    .sort((a, b) => b[0].length - a[0].length);
-  const rx = new RegExp(
-    "\\b(" + entries.map(([a]) => a).join("|") + ")\\b",
-    "gi",
-  );
-  return text.replace(rx, (m, _, i) => {
-    const s = entries.find(([a]) => a.toLowerCase() === m.toLowerCase())[1];
-    return !i ||
-      /[.!?]\s+$/.test(text.slice(0, i)) ||
-      s === "English" ||
-      s === "Indonesian"
-      ? s
-      : s[0].toLowerCase() + s.slice(1);
-  });
-}
+import { suspect } from "./english.js";
 export const other = (k) => (k === "en" ? "idn" : "en");
 export const fixed = new Set([
   "from",
@@ -251,7 +79,7 @@ export function rearrange(c, s, k, i, action) {
     }
   });
 }
-export function mirror(c, dst, sync) {
+export function mirror(c, dst, sync, force = false) {
   let src = other(dst),
     m = (c.bridge ??= {}),
     tasks = [];
@@ -264,7 +92,7 @@ export function mirror(c, dst, sync) {
       return;
     }
     if (state === "manual" || state?.startsWith(src)) return;
-    if (state === dst && !(dst === "en" && !c.english14)) return;
+    if (state === dst && c.aiTranslated?.[dst] && !force) return;
     if (!state && b[bk]) {
       if (raw) m[path] = "manual";
       return;
@@ -276,8 +104,8 @@ export function mirror(c, dst, sync) {
       }
       return;
     }
-    if (state !== dst + "?" || dst === "en") {
-      b[bk] = glossary(raw, dst === "en");
+    if (state !== dst + "?") {
+      if (!b[bk]) b[bk] = raw;
       m[path] = dst + "?";
     }
     const original = b[bk];
@@ -353,25 +181,6 @@ export function verifyTranslations(raw, translation) {
     )
   )
     throw Error("Periksa kembali angka dan isi terjemahan.");
-}
-export async function deviceTranslate(values, lang) {
-  const opts = {
-    sourceLanguage: lang === "en" ? "id" : "en",
-    targetLanguage: lang,
-  };
-  if (
-    !globalThis.Translator ||
-    (await Translator.availability(opts)) !== "available"
-  )
-    return;
-  const translator = await Translator.create(opts);
-  try {
-    let results = [];
-    for (const v of values) results.push(await translator.translate(v));
-    return results;
-  } finally {
-    translator.destroy();
-  }
 }
 export const angles = [
   ["Pengalaman kerja", "Work experience"],

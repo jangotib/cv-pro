@@ -1,4 +1,4 @@
-const key = "cvpro-static-140",
+const key = "cvpro-static-150",
   assets = [
     "./",
     "./index.html",
@@ -14,7 +14,7 @@ const key = "cvpro-static-140",
       "ai-setup",
       "bilingual",
       "english",
-      "neural",
+      "ai-link",
       "app",
       "icons",
       "config",
@@ -51,6 +51,21 @@ self.addEventListener("fetch", (e) => {
       !u.href.startsWith(self.registration.scope + "lib/"))
   )
     return;
+  if (u.pathname.endsWith("/js/config.js")) {
+    e.respondWith(
+      caches.open(key).then(async (c) => {
+        try {
+          const res = await fetch(r, { cache: "no-store" });
+          if (res.ok) {
+            await c.put(r, res.clone());
+            return res;
+          }
+        } catch {}
+        return (await c.match(r)) || Response.error();
+      }),
+    );
+    return;
+  }
   e.respondWith(
     caches.open(key).then(
       async (c) =>

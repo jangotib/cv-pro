@@ -1280,3 +1280,8 @@ fieldset.history {
   padding: 5px 0;
   min-height: 36px;
 }
+
+.aiConnect .card { margin-bottom: 1rem; }
+.aiConnect .card > label { margin-top: 1rem; }
+.aiConnect #connectionStatus { overflow-wrap: anywhere; }
+.aiConnect .row { flex-wrap: wrap; }

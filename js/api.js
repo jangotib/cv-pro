@@ -19,11 +19,15 @@ async function send(action, payload, tries = 1) {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ token, action, payload }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(action === "ai" ? 180000 : 45000),
       })
     ).json();
   } catch (e) {
     if (action === "batch" && tries) return send(action, payload, 0);
+    if (e.name === "TimeoutError")
+      throw Error(
+        "Waktu tunggu Apps Script habis. Periksa riwayat Eksekusi sebelum mencoba lagi.",
+      );
     throw Error("Periksa koneksi dan URL API.");
   }
   if (!res.ok) {

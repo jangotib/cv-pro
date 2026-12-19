@@ -8,12 +8,17 @@ import {
   pending,
   angles,
   facts,
-  deviceTranslate,
-  verifyTranslations,
-  toEnglish,
   outline,
   deviceSummary,
 } from "./bilingual.js";
+import {
+  address,
+  configured,
+  remember as rememberAI,
+  providers,
+  translate,
+  ask,
+} from "./ai-link.js";
 import icons from "./icons.js";
 import { api, cached, read, token, forget, demo } from "./api.js";
 const $ = (q) => document.querySelector(q),
@@ -453,6 +458,13 @@ function gallery() {
   );
 }
 function paper(l = lang, c = cv) {
+  if (c === cv && inputLanguage() && pending(c, L()))
+    return empty(
+      doc(
+        "Pratinjau akan muncul setelah terjemahan selesai atau isian disunting manual.",
+        "The preview will appear once translation or manual editing is complete.",
+      ),
+    );
   try {
     return (
       '<div class="scroll"><div class="paper">' +
@@ -970,52 +982,179 @@ let summaryBackup,
   localNotice = "",
   translationId = 0;
 const inputLanguage = () => ["preview", "build"].includes(route);
-function languageStatus() {
-  if (translationBusy)
-    return (
-      '<p role="status" class="translation">' +
-      doc(
-        "Sedang menerjemahkan… Anda tetap bisa mengedit.",
-        "Translating your CV… You can keep editing. The first translation may load a 27 MB language model.",
-      ) +
-      "</p>"
-    );
-  if (!pending(cv, L())) return "";
-  const labels = [
-    "",
-    "Summary",
-    "Education",
-    "Experience",
-    "Skills",
-    "Projects",
-    "Certifications",
-  ];
-  const incomplete = [
-    ...new Set(
-      Object.entries(cv.bridge || {})
-        .filter(([, v]) => v === "en?" || v === "en*")
-        .map(
-          ([key]) =>
-            labels[+key[0]] ||
-            { role: "Job title", summary: "Summary" }[key] ||
-            "References",
-        ),
-    ),
-  ].join(", ");
+let message = "",
+  progressText = "",
+  connectStatus = "",
+  checking = false;
+function connect() {
+  const endpoint = address();
   return (
-    '<div class="translation" role="status">' +
-    doc(
-      "Terjemahan awal memakai kamus lokal. Tinjau teks yang masih berbahasa Inggris.",
-      "Review the following sections before downloading. Translation could not be verified for " +
-        incomplete +
-        ".",
+    '<div class="slim aiConnect">' +
+    title(
+      tr("Koneksi AI", "AI connection"),
+      tr(
+        "Hubungkan CV Pro dengan penyedia AI di Apps Script Anda.",
+        "Use your Apps Script AI providers.",
+      ),
+      "CV PRO · 1.5",
     ) +
-    b(
-      "retryTranslation",
-      doc("Coba terjemahkan lagi", "Retry translation"),
-      "ghost",
+    card(
+      row(
+        tag(
+          configured
+            ? "js/config.js"
+            : endpoint
+              ? tr("Tersimpan di browser", "Saved in browser")
+              : tr("Belum terhubung", "Not connected"),
+        ),
+      ) +
+        (configured
+          ? "<p>" +
+            tr(
+              "Alamat sudah diatur oleh pengelola situs.",
+              "The site administrator configured this connection.",
+            ) +
+            "</p>"
+          : '<label>URL Web App Google Apps Script<input id="aiEndpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' +
+            esc(endpoint) +
+            '"></label><p>' +
+            tr(
+              "Gunakan URL /exec dari deployment CV Pro Anda sendiri. Alamat disimpan di browser ini untuk terjemahan dan ringkasan. Kunci API tetap di Apps Script.",
+              "Use your own CV Pro /exec URL. This browser saves it for translation and summaries. Keep API keys in Apps Script.",
+            ) +
+            "</p>") +
+        row(
+          b(
+            "connectAI",
+            configured
+              ? tr("Periksa penyedia", "Check providers")
+              : tr("Periksa dan simpan", "Check and save"),
+          ),
+          endpoint && !configured
+            ? b("disconnectAI", tr("Putuskan", "Disconnect"), "outline")
+            : "",
+        ) +
+        '<p class="translation" role="status" id="connectionStatus">' +
+        esc(
+          connectStatus ||
+            tr(
+              "Pemeriksaan hanya membaca daftar penyedia.",
+              "The check only reads the provider list.",
+            ),
+        ) +
+        "</p>" +
+        (endpoint
+          ? "<p>" +
+            tr(
+              "Uji opsional mengirim satu kalimat contoh dan memakai kuota AI. Data CV tidak disertakan.",
+              "The optional test uses AI quota for a sample sentence. No CV data is included.",
+            ) +
+            "</p>" +
+            row(
+              b(
+                "testAI",
+                tr("Uji terjemahan AI", "Test AI translation"),
+                "outline",
+              ),
+            )
+          : ""),
+    ) +
+    row(
+      link("preview", tr("Buka pratinjau CV", "Preview CV")),
+      link("build", tr("Edit CV", "Edit CV"), "outline"),
     ) +
     "</div>"
+  );
+}
+async function checkAI(test) {
+  if (checking) return;
+  const endpoint = $("#aiEndpoint")?.value.trim() || configured;
+  checking = true;
+  const note = $("#connectionStatus");
+  note.textContent = test
+    ? tr("Menunggu jawaban AI…", "Waiting for AI…")
+    : tr("Memeriksa penyedia…", "Checking providers…");
+  for (const el of document.querySelectorAll(
+    '#aiEndpoint,[data-a="connectAI"],[data-a="testAI"],[data-a="disconnectAI"]',
+  ))
+    el.disabled = true;
+  try {
+    if (test && address() !== endpoint)
+      throw Error("Periksa dan simpan alamat yang baru terlebih dahulu.");
+    const info = await providers(endpoint);
+    if (test) {
+      const out = await translate(
+        [{ raw: "Mengelola akun media sosial perusahaan." }],
+        "en",
+        info,
+        () => true,
+        () => {},
+      );
+      connectStatus = out.source + " · " + out.values[0];
+    } else {
+      if (!note.isConnected) return;
+      rememberAI(endpoint);
+      grants.clear();
+      message = "";
+      connectStatus =
+        tr("Penyedia aktif", "Active providers") +
+        " · " +
+        info.ai.map((a) => a.nama).join(", ") +
+        ". " +
+        tr(
+          "Pilih English di pratinjau CV.",
+          "Choose English in the CV preview.",
+        );
+    }
+  } catch (e) {
+    connectStatus = e.message;
+    if (note.isConnected) {
+      note.textContent = connectStatus;
+      return;
+    }
+  } finally {
+    checking = false;
+    for (const el of document.querySelectorAll(
+      '#aiEndpoint,[data-a="connectAI"],[data-a="testAI"],[data-a="disconnectAI"]',
+    ))
+      el.disabled = false;
+  }
+  if (route === "connect") render();
+}
+function languageStatus() {
+  if (translationBusy)
+    return '<p class="translation" role="status">' + esc(progressText) + "</p>";
+  const incomplete = pending(cv, L()),
+    source = cv.aiTranslated?.[L()];
+  const setup = link("connect", doc("Koneksi AI", "AI connection"), "ghost");
+  const retry = b(
+    "retryTranslation",
+    doc("Terjemahkan dengan AI", "Translate with AI"),
+    "outline",
+  );
+  if (incomplete)
+    return (
+      '<div role="status" class="translation">' +
+      esc(
+        message ||
+          doc(
+            "Terjemahan AI belum selesai. Data asli masih tersimpan.",
+            "AI translation is incomplete. Your original CV is saved.",
+          ),
+      ) +
+      row(address() ? retry : "", setup) +
+      "</div>"
+    );
+  return row(
+    source ? tag(source) : "",
+    source
+      ? b(
+          "redoTranslation",
+          doc("Terjemahkan ulang dengan AI", "Retranslate with AI"),
+          "ghost",
+        )
+      : "",
+    setup,
   );
 }
 function regeneratePreview() {
@@ -1028,73 +1167,62 @@ function changeLang(target) {
   request = "";
   localNotice = "";
 }
-async function switchLanguage(target, retry = false) {
-  if (target === lang && !retry && !pending(cv, L())) return;
+async function switchLanguage(target, retry = false, force = false) {
+  if (target === lang && (translationBusy || (!retry && !pending(cv, L()))))
+    return;
   changeLang(target);
   const run = ++translationId,
     initial = cv,
     dest = L(),
-    tasks = mirror(cv, dest, syncSection);
+    tasks = mirror(cv, dest, syncSection, force);
   const live = () => cv === initial && lang === target && run === translationId;
+  message = "";
+  progressText = doc("Memeriksa koneksi AI…", "Checking AI connection…");
   translationBusy = !!tasks.length;
   persist();
   render();
   if (!tasks.length) return;
   try {
-    const provider = await consentFor("fields", live).catch(() => null);
+    const provider = await consentFor("fields", live);
     if (!live()) return;
-    const batches = [];
-    let batch = [],
-      size = 2;
-    for (let item of tasks) {
-      const len = JSON.stringify(item.raw).length + 1;
-      if (len > 8800) continue;
-      if (size + len > 6400 && batch.length) {
-        batches.push(batch);
-        batch = [];
-        size = 2;
-      }
-      batch.push(item);
-      size += len;
-    }
-    if (batch.length) batches.push(batch);
-    for (const items of batches) {
-      if (!live()) return;
-      const raw = items.map((i) => i.raw);
-      let out;
-      try {
-        out = provider
-          ? JSON.parse(
-              (
-                await api("ai", {
-                  kind: "fields",
-                  text: JSON.stringify(raw),
-                  lang: target,
-                  version: provider.aiVersion,
-                  consent: true,
-                })
-              ).replace(/```(json)?/gi, ""),
-            )
-          : await deviceTranslate(raw, target);
-      } catch (e) {
-        if (target !== "en") throw e;
-      }
-      if (!live()) return;
-      if (target === "en")
-        out = await toEnglish(
-          raw,
-          Array.isArray(out) && out.length === raw.length ? out : undefined,
-        );
-      else if (out) verifyTranslations(raw, out);
-      if (!out || !live()) return;
-      items.forEach((x, i) => {
-        if (out[i]) x.apply(out[i]);
-      });
-      for (let j = 2; j <= 6; j++) if (group(j)) syncSection(j);
-      persist();
-    }
+    if (!provider)
+      throw Error(
+        doc(
+          "Penerjemahan dibatalkan. Draf tetap tersimpan.",
+          "Translation cancelled. Your draft is saved.",
+        ),
+      );
+    const out = await translate(
+      tasks,
+      target,
+      provider,
+      live,
+      (i, n, again) => {
+        progressText =
+          doc(
+            again ? "Memeriksa ulang dengan AI" : "Menerjemahkan dengan AI",
+            again ? "Checking again with AI" : "Translating with AI",
+          ) +
+          " · " +
+          i +
+          "/" +
+          n +
+          " · " +
+          doc("Anda tetap bisa menyunting.", "You can keep editing.");
+        if ($("#languageStatus"))
+          $("#languageStatus").innerHTML = languageStatus();
+      },
+    );
+    if (!live() || !out) return;
+    tasks.forEach((x, i) => x.apply(out.values[i]));
+    (cv.aiTranslated ??= {})[dest] = out.source;
+    for (let j = 2; j <= 6; j++) if (group(j)) syncSection(j);
+    persist();
   } catch (e) {
-    if (live()) toast(e.message);
+    if (live()) {
+      message = e.message;
+      if (!inputLanguage()) toast(message);
+    }
   } finally {
     if (run === translationId) translationBusy = false;
     if (live()) {
@@ -1111,16 +1239,23 @@ async function switchLanguage(target, retry = false) {
           if (kind === "cv" && k === "role" + dest) el.value = cv[k] || "";
         }
         regeneratePreview();
-      } else if (inputLanguage() && !dlg.open) render();
+      } else if ((inputLanguage() || route === "pricing") && !dlg.open)
+        render();
     }
   }
 }
 const grants = new Set();
 async function consentFor(kind, live) {
-  if (!url || demo) return;
-  const info = await read("catalog");
-  if (!live() || !info?.ai?.length) return;
-  const scope = JSON.stringify([cv.id, info.aiVersion, info.ai, kind]);
+  if (!address() && kind === "summary") return;
+  const info = await providers();
+  if (!live()) return;
+  const scope = JSON.stringify([
+    cv.id,
+    info.url,
+    info.aiVersion,
+    info.ai,
+    kind,
+  ]);
   if (grants.has(scope)) return info;
   const prompt =
     kind === "fields"
@@ -1137,8 +1272,8 @@ async function consentFor(kind, live) {
       prompt +
         "\n\n" +
         doc(
-          "Penyedia dan cadangan berikut dapat menerima teks. Nama profil, foto, dan kolom kontak tidak dikirim. Hapus data sensitif dari uraian. Batal untuk memakai mode lokal.",
-          "These providers and backups may receive text. Profile name, photo and contact fields are excluded. Remove sensitive details from descriptions. Cancel to use local mode.",
+          "Penyedia dan cadangan berikut dapat menerima teks. Nama profil, foto, dan kolom kontak tidak dikirim. Hapus data sensitif dari uraian.",
+          "These providers and backups may receive text. Profile name, photo and contact fields are excluded. Remove sensitive details from descriptions.",
         ) +
         "\n" +
         info.ai.map((x) => x.nama + " (" + x.host + ")").join("\n"),
@@ -1239,7 +1374,7 @@ async function generateSummary() {
       label = "";
     try {
       if (provider) {
-        result = await api("ai", {
+        result = await ask(provider, {
           kind: "summary",
           text: JSON.stringify(data),
           lang,
@@ -1701,6 +1836,9 @@ function checkout() {
     card(
       row("<h3>" + esc(p.Nama) + "</h3>", tag(fmt(p.Harga), "gold")) +
         (p.JumlahBahasa === 1 ? dl() : tag("Indonesia + English")) +
+        '<div id="languageStatus">' +
+        languageStatus() +
+        "</div>" +
         row(
           link("build", tr("Edit CV", "Edit CV"), "outline"),
           cta("review", tr("Tinjau pesanan", "Review order")),
@@ -2358,6 +2496,7 @@ function account() {
             "Sign in to save your CV and purchase documents.",
           ),
     ) +
+    row(link("connect", tr("Koneksi AI", "AI connection"), "outline")) +
     (me
       ? card(
           row(tag(tr("Profil aktif", "Current profile")), esc(cv.nama || "—")) +
@@ -2482,6 +2621,7 @@ const ctx = {
   tr,
 };
 const pages = {
+  connect,
   home,
   tools: () =>
     title(
@@ -2576,7 +2716,13 @@ async function change() {
   window.scrollTo(0, 0);
   if (inputLanguage()) {
     const work = mirror(cv, L(), syncSection);
-    if (lang === "en" && work.length && !translationBusy) {
+    if (
+      lang === "en" &&
+      work.length &&
+      !translationBusy &&
+      address() &&
+      !message
+    ) {
       switchLanguage("en", true).catch(error);
       if (route === "preview") track("preview");
       return;
@@ -2694,6 +2840,22 @@ async function act(a) {
       track("draft");
       go("build");
       break;
+    case "connectAI":
+      return checkAI(false);
+    case "testAI":
+      return checkAI(true);
+    case "disconnectAI":
+      if (checking) return;
+      rememberAI("");
+      connectStatus = "";
+      grants.clear();
+      message = "";
+      translationId++;
+      translationBusy = false;
+      render();
+      return;
+    case "redoTranslation":
+      return switchLanguage(lang, true, true);
     case "retryTranslation":
       return switchLanguage(lang, true);
     case "restoreSummary": {
