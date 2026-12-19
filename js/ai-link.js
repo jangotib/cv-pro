@@ -1,5 +1,5 @@
 import { api, read, demo } from "./api.js";
-import { safe, degrees } from "./english.js";
+import { safe, degrees, englishNumber } from "./english.js";
 import { verifyTranslations } from "./bilingual.js";
 // One installation, one trusted backend. Never accept a per-browser override.
 const configured = demo ? "" : window.APP_CONFIG.GAS_URL || "";
@@ -19,19 +19,64 @@ export function ask(info, payload) {
   return api("ai", { ...payload, consent: true, version: info.aiVersion });
 }
 export async function translate(tasks, lang, info, live, progress) {
-  // Expand degree codes in legacy education lines before digit checks.
+  // S1 in a sentence is an academic qualification, not a numeric achievement.
   const lines = tasks.map((t) =>
     t.raw
       .split(/\r?\n/)
       .map((line) =>
         lang === "en"
           ? line.replace(
-              /^(\s*)(S[123]|D[1234])(?=\s|$)/,
-              (_, pad, code) => pad + degrees[code],
+              /\b([SD])-?([1-4])\b/g,
+              (token, type, n) => degrees[type + n] || token,
             )
           : line,
       ),
   );
+  const summaries = new Set(
+    lines.flatMap((row, i) =>
+      tasks[i].path === "summary" ? row.map((v) => v.trim()) : [],
+    ),
+  );
+  function guard(line) {
+    const terms = [];
+    if (lang !== "en" || !summaries.has(line) || line.includes("CVLOCK"))
+      return { input: line, restore: (t) => t };
+    const input = line.replace(
+      /\bGoogle Analytics 4\b|\b(?:IDR|Rp\.?)\s*\d+(?:[.,]\d+)*(?:\s*(?:juta|miliar|milyar|ribu|triliun))?\b|\d+(?:[.,]\d+)*%?/gi,
+      (token) => {
+        let v = englishNumber(token)
+          .replace(/^(?:rp\.?|idr)\s*/i, "IDR ")
+          .replace(
+            /\s*(juta|miliar|milyar|ribu|triliun)$/i,
+            (_, m) =>
+              " " +
+              {
+                juta: "million",
+                miliar: "billion",
+                milyar: "billion",
+                ribu: "thousand",
+                triliun: "trillion",
+              }[m.toLowerCase()],
+          );
+        return "CVLOCK" + terms.push(v) + "X";
+      },
+    );
+    return {
+      input,
+      restore: (t) => {
+        if (
+          typeof t !== "string" ||
+          terms.some((_, i) => t.split("CVLOCK" + (i + 1) + "X").length !== 2)
+        )
+          return null;
+        const v = t.replace(
+          /CVLOCK(\d+)X/g,
+          (_, n) => terms[n - 1] || "CVLOCK",
+        );
+        return v.includes("CVLOCK") ? null : v;
+      },
+    };
+  }
   const unique = [
     ...new Set(
       lines
@@ -81,12 +126,15 @@ export async function translate(tasks, lang, info, live, progress) {
     for (let pass = 0; pass < 2 && raw.length; pass++) {
       if (!live()) return;
       progress(i + 1, batches.length, pass);
+      const guarded = raw.map((s) =>
+        pass ? guard(s) : { input: s, restore: (t) => t },
+      );
       let reply;
       try {
         reply = await ask(info, {
           kind: "fields",
           lang,
-          text: JSON.stringify(raw),
+          text: JSON.stringify(guarded.map((x) => x.input)),
           receipt: true,
           lineChecks: true,
         });
@@ -118,6 +166,7 @@ export async function translate(tasks, lang, info, live, progress) {
       if (reply.provider)
         receipts.add([reply.provider, reply.model].filter(Boolean).join(" · "));
       raw = raw.filter((s, k) => {
+        result[k] = guarded[k].restore(result[k]);
         if (!valid(s, result[k])) return true;
         answers.set(s, result[k].trim());
         return false;

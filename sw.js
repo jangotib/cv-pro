@@ -1,4 +1,4 @@
-const key = "cvpro-static-190-short",
+const key = "cvpro-static-190-a4-2",
   assets = [
     "./",
     "./index.html",

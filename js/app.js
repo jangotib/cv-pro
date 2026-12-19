@@ -311,6 +311,11 @@ function hasDraft() {
       cv.roleen,
       ...cv.idn,
       ...cv.en,
+      job.source,
+      job.location,
+      job.attach,
+      job.interest,
+      job.subjectRule,
       job.company,
       job.role,
       job.desc,
@@ -1808,10 +1813,186 @@ function preview() {
     "</div>"
   );
 }
+function mailSubject(l) {
+  const pattern =
+    (job.subjectRule || "").trim() ||
+    (String(job.desc || "") + "\n" + String(job.req || ""))
+      .match(
+        /(?:^|\n)\s*(?:format\s+)?(?:subjek|subject)(?:\s+(?:email|surel))?\s*[:=]\s*([^\n]+)/i,
+      )?.[1]
+      ?.trim() ||
+    (l === "en"
+      ? "Application for [Position] - [Full Name]"
+      : "Lamaran [Posisi] - [Nama Lengkap]");
+  return pattern
+    .replace(/\[(?:posisi|nama posisi|position|role)\]/gi, () =>
+      String(job.role || "").trim(),
+    )
+    .replace(/\[(?:nama|nama lengkap|full name|name)\]/gi, () =>
+      cv.nama.trim(),
+    );
+}
+function contactURL(value) {
+  const v = String(value || "").trim();
+  if (!v) return "";
+  try {
+    const url = new URL(/^https?:\/\//i.test(v) ? v : "https://" + v);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".")
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
+}
+function applicationText(body, en, email) {
+  const tidy = (v) =>
+    String(v || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const name = tidy(cv.nama),
+    company = tidy(job.company),
+    who = tidy(job.hr) || (en ? "Hiring Manager" : "Tim Rekrutmen");
+  const date = new Date(
+    (job.date || new Date().toLocaleDateString("sv-SE")) + "T12:00:00",
+  );
+  const stamp = [
+    tidy(cv.city),
+    date.toLocaleDateString(en ? "en-GB" : "id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const links = [
+    ["LinkedIn", cv.link],
+    [en ? "Portfolio" : "Portofolio", cv.web],
+  ]
+    .map(([k, v]) => (contactURL(v) ? k + ": " + contactURL(v) : ""))
+    .filter(Boolean);
+  const phone = cv.hp ? (en ? "Phone/WA: " : "HP/WA: ") + tidy(cv.hp) : "";
+  if (email) {
+    const hi = en
+      ? "Dear " + (job.hr ? who : "Recruitment Team at " + company) + ","
+      : "Yth. " + who + (job.hr ? "" : " " + company) + ",";
+    return [
+      hi,
+      body,
+      [
+        en ? "Best regards," : "Hormat saya,",
+        name,
+        phone,
+        tidy(cv.email),
+        ...links,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ].join("\n\n");
+  }
+  const header = [
+    stamp,
+    (en ? "Subject: Application for " : "Perihal: Lamaran Pekerjaan – ") +
+      tidy(job.role),
+    [(en ? "To: " : "Yth. ") + who, company, tidy(job.location)]
+      .filter(Boolean)
+      .join("\n"),
+    en ? "Dear " + who + "," : "Dengan hormat,",
+  ].join("\n\n");
+  return [
+    header,
+    body,
+    (en ? "Sincerely," : "Hormat saya,") +
+      "\n\n\n\n" +
+      [name, [phone, tidy(cv.email)].filter(Boolean).join(" | "), ...links]
+        .filter(Boolean)
+        .join("\n"),
+  ].join("\n\n");
+}
+function formatApplication(answer, email) {
+  const d = JSON.parse(answer),
+    clean = (v) =>
+      String(v || "")
+        .replace(/\s+/g, " ")
+        .trim();
+  const opening = clean(d.opening),
+    closing = clean(d.closing);
+  const middle = email
+    ? d.value.map(clean).join(" ")
+    : [
+        clean(d.experience),
+        ...d.bullets.map((x) => "• " + clean(x).replace(/^[•*-]\s*/, "")),
+        clean(d.fit),
+      ].join("\n");
+  const sizes = [opening, middle, closing].map(
+    (t) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length,
+  );
+  const limits = email
+    ? [
+        [30, 40],
+        [50, 70],
+        [30, 40],
+      ]
+    : [
+        [40, 60],
+        [120, 160],
+        [50, 70],
+      ];
+  const valid = sizes.every((n, i) => n >= limits[i][0] && n <= limits[i][1]);
+  return {
+    sizes,
+    valid,
+    body: [opening, middle, closing].join("\n\n"),
+    middle,
+  };
+}
 function jobFields() {
   return (
     field("job.company", tr("Perusahaan", "Company"), job.company) +
     field("job.role", tr("Posisi", "Position"), job.role) +
+    field(
+      "job.source",
+      tr("Sumber lowongan", "Vacancy source"),
+      job.source,
+      "text",
+      "LinkedIn / JobStreet",
+    ) +
+    field(
+      "job.location",
+      tr("Alamat singkat atau kota perusahaan", "Company address or city"),
+      job.location,
+    ) +
+    field(
+      "job.date",
+      tr("Tanggal surat", "Letter date"),
+      job.date || new Date().toLocaleDateString("sv-SE"),
+      "date",
+    ) +
+    field(
+      "job.interest",
+      tr("Alasan tertarik pada perusahaan", "Why this company"),
+      job.interest,
+    ) +
+    field(
+      "job.attach",
+      tr("Lampiran tambahan (opsional)", "Additional attachments (optional)"),
+      job.attach,
+      "text",
+      tr("Portofolio, sertifikat", "Portfolio, certificates"),
+    ) +
+    field(
+      "job.subjectRule",
+      tr(
+        "Subjek sesuai lowongan (opsional)",
+        "Required email subject (optional)",
+      ),
+      job.subjectRule,
+      "text",
+      doc(
+        "Lamaran [Posisi] - [Nama Lengkap]",
+        "Application for [Position] - [Full Name]",
+      ),
+    ) +
     field("job.hr", tr("Nama HRD (opsional)", "Recruiter (optional)"), job.hr) +
     field(
       "job.desc",
@@ -1882,7 +2063,7 @@ function compose(l) {
           ? "I am transitioning into this field and would welcome a chance to discuss my transferable skills."
           : "Saya ingin mengembangkan karier di bidang ini dan mendiskusikan keterampilan yang dapat saya terapkan."
         : "";
-  v.subject = job.role + " — " + cv.nama;
+  v.subject = mailSubject(l);
   v.email = [
     hi,
     intro,
@@ -1943,8 +2124,35 @@ function letter() {
           cv[L()][0],
           "area",
         ) +
+        "<details><summary>" +
+        tr("Kota dan kontak dari CV", "City and contact information") +
+        "</summary>" +
+        [
+          ["city", tr("Kota", "City")],
+          ["hp", "WhatsApp"],
+          ["email", "Email"],
+          ["link", "LinkedIn"],
+          ["web", tr("Portofolio", "Portfolio")],
+        ]
+          .map(([k, t]) => field("cv." + k, t, cv[k]))
+          .join("") +
+        "</details>" +
         jobFields() +
-        cta("compose", tr("Buat lamaran", "Generate")),
+        (address()
+          ? row(
+              b("generateApp:letter", doc("✦ Buat surat AI", "✦ AI letter")),
+              b(
+                "generateApp:email",
+                doc("✦ Buat email AI", "✦ AI email"),
+                "outline",
+              ),
+            )
+          : "") +
+        b(
+          "compose",
+          tr("Draf singkat tanpa AI", "Short draft without AI"),
+          "ghost",
+        ),
     ) +
     card(
       dl() +
@@ -1957,10 +2165,27 @@ function letter() {
             ),
           ),
         ) +
+        (tab === "letter"
+          ? "<small>" +
+            doc(
+              "Pembuka 40–60 · Pengalaman 120–160 · Penutup 50–70 kata",
+              "Opening 40–60 · Experience 120–160 · Closing 50–70 words",
+            ) +
+            "</small>"
+          : tab === "email"
+            ? "<small>" +
+              doc(
+                "Tujuan 30–40 · Nilai jual 50–70 · Penutup 30–40 kata",
+                "Purpose 30–40 · Strengths 50–70 · Closing 30–40 words",
+              ) +
+              "</small>"
+            : "") +
         field(
           "output." + tab,
           tr("Hasil dapat diedit", "Editable result"),
-          job[lang][tab],
+          tab === "subject"
+            ? job[lang].subject || mailSubject(lang)
+            : job[lang][tab],
           "area",
         ) +
         row(
@@ -1969,13 +2194,33 @@ function letter() {
             ? b(
                 "ai:" + tab,
                 tab === "email"
-                  ? doc("✦ AI · Maks. 45 kata", "✦ AI · Max 45 words")
-                  : doc("✦ AI · Maks. 100 kata", "✦ AI · Max 100 words"),
+                  ? doc("✦ AI · 110–150 kata", "✦ AI · 110–150 words")
+                  : doc("✦ AI · 210–290 kata", "✦ AI · 210–290 words"),
                 "outline",
               )
             : "",
         ) +
         row(
+          tab === "email"
+            ? "<small>" +
+                doc(
+                  "Pastikan CV dan surat PDF terlampir. Usahakan total di bawah 2 MB.",
+                  "Attach both PDFs. Aim for less than 2 MB total.",
+                ) +
+                "</small>" +
+                [cv.link, cv.web]
+                  .map(contactURL)
+                  .filter(Boolean)
+                  .map(
+                    (url) =>
+                      '<a target="_blank" rel="noopener noreferrer" style="overflow-wrap:anywhere" href="' +
+                      esc(url) +
+                      '">' +
+                      esc(url) +
+                      "</a>",
+                  )
+                  .join("")
+            : "",
           me ? b("savejob", tr("Simpan", "Save"), "ghost") : "",
           b("complete", tr("Paket Complete", "Complete package")),
         ),
@@ -2028,6 +2273,9 @@ async function ai(kind) {
     ),
     company,
     role,
+    source: clean(job.source),
+    interest: clean(job.interest),
+    attachments: clean(job.attach),
     description: clean(job.desc),
     criteria: clean(job.req),
     tone: job.tone,
@@ -2040,32 +2288,15 @@ async function ai(kind) {
         "Shorten the CV or job details to fit 9,000 characters.",
       ),
     );
-  const greeting = en
-    ? "Dear " + (clean(job.hr) || "Hiring Team") + ","
-    : "Yth. " + (clean(job.hr) || "Tim Rekrutmen " + company) + ",";
-  const intro = en
-    ? "I am applying for the " + role + " position at " + company + "."
-    : "Saya melamar posisi " + role + " di " + company + ".";
-  const closing = email
-    ? en
-      ? "My CV is attached. Thank you for your time."
-      : "CV saya terlampir. Terima kasih atas perhatian Anda."
-    : en
-      ? "I would welcome an interview. Thank you for your consideration."
-      : "Saya siap berdiskusi lebih lanjut dalam wawancara. Terima kasih atas perhatian Bapak/Ibu.";
-  const sign =
-    (en ? "Best regards," : "Hormat saya,") +
-    (email ? "\n" : "\n\n\n\n") +
-    name;
-  const wordBudget = Math.min(
-    email ? 24 : 70,
-    (email ? 45 : 100) - (intro + " " + closing).split(/\s+/).length,
-  );
-  if (wordBudget < 8)
+  if (
+    !clean(job.source) ||
+    (!email && !clean(cv.city)) ||
+    !(clean(cv.hp) || clean(cv.email))
+  )
     throw Error(
       doc(
-        "Persingkat nama perusahaan atau jabatan.",
-        "Shorten the company name or job title.",
+        "Isi sumber lowongan, kontak, dan kota pengirim untuk surat.",
+        "Add the vacancy source, contact and your city for the letter.",
       ),
     );
   const sourceCV = cv,
@@ -2088,20 +2319,61 @@ async function ai(kind) {
     return;
   if (
     !confirm(
-      "Kirim teks profil atau lowongan ke layanan berikut? Saat gagal, teks dapat diteruskan ke layanan berikutnya. Hapus informasi sensitif dahulu.\n\n" +
+      "Kirim profil dan lowongan ke AI? Jika panjang belum sesuai, aplikasi akan mencoba satu kali lagi. Saat gagal, teks dapat diteruskan ke layanan berikutnya. Hapus informasi sensitif dahulu.\n\n" +
         info.ai.map((x) => x.nama + " (" + x.host + ")").join("\n"),
     )
   )
     return;
-  let out = await api("ai", {
-    kind,
-    compact: true,
-    wordBudget,
-    text,
-    lang: dest,
-    consent: true,
-    version: info.aiVersion,
-  });
+  let result;
+  for (let pass = 0; pass < 2; pass++) {
+    const answer = await api("ai", {
+      kind,
+      format: "application19",
+      adjust: result?.sizes,
+      text,
+      lang: dest,
+      consent: true,
+      version: info.aiVersion,
+    });
+    if (
+      cv !== sourceCV ||
+      job !== sourceJob ||
+      lang !== dest ||
+      route !== sourceRoute ||
+      tab !== sourceTab ||
+      JSON.stringify([cv, job]) !== original
+    )
+      return toast("Draf telah berubah. Hasil tidak diterapkan.");
+    try {
+      result = formatApplication(answer, email);
+    } catch {
+      throw Error(
+        doc(
+          "Format AI belum sesuai. Periksa versi Layanan.gs.",
+          "Unexpected AI format. Check Layanan.gs.",
+        ),
+      );
+    }
+    const includes = (v) =>
+      result.body.toLowerCase().includes(clean(v).toLowerCase());
+    result.context = includes(role) && includes(job.source);
+    if (result.valid && result.context) break;
+  }
+  if (!result.valid)
+    throw Error(
+      doc(
+        "Jumlah kata belum sesuai. Draf lama disimpan. ",
+        "Word count outside the requested range. Draft preserved. ",
+      ) + result.sizes.join(" / "),
+    );
+  if (!result.context)
+    throw Error(
+      doc(
+        "Jabatan atau sumber lowongan tidak tercantum dalam hasil AI. Draf lama disimpan.",
+        "The role or vacancy source was missing. Draft preserved.",
+      ),
+    );
+  let out = applicationText(result.body, en, email);
   if (
     sourceCV !== cv ||
     sourceJob !== job ||
@@ -2111,21 +2383,7 @@ async function ai(kind) {
     original !== JSON.stringify([cv, job])
   )
     return toast("Isian berubah. Saran AI tidak diterapkan.");
-  const core = clean(out);
-  if (
-    !core ||
-    core.split(/\s+/).length > wordBudget ||
-    !/[.!?]$/.test(core) ||
-    /^(dear|yth|kepada|subject|subjek|perihal)\b|\b(hormat saya|best regards|terima kasih|thank you)\b/i.test(
-      core,
-    )
-  )
-    throw Error(
-      doc(
-        "Hasil AI belum sesuai batas. Draf lama tetap tersimpan.",
-        "AI response did not fit the format. Your draft is unchanged.",
-      ),
-    );
+  const core = result.middle;
   const figures = (t) =>
     t.match(/\d+(?:[.,]\d+)*%?/g)?.map((v) => v.replace(/,/g, ".")) || [];
   const evidence = new Set(figures(profile.join(" ")));
@@ -2136,24 +2394,20 @@ async function ai(kind) {
         "AI added a number missing from your CV. Your draft is unchanged.",
       ),
     );
-  out = [
-    greeting,
-    email ? intro + " " + core : intro,
-    email ? "" : core,
-    closing,
-    sign,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
   if (
     !confirm(
       "Tinjau saran AI sebelum mengganti isian.\n\n" +
-        out.slice(0, 1800) +
-        (out.length > 1800 ? "…" : "") +
+        out +
         "\n\nTerapkan hasil?",
     )
   )
     return;
+  if (
+    !job[dest].subject ||
+    job.subjectRule ||
+    /(?:subjek|subject)\s*(?:email)?\s*:/i.test(job.desc + " " + job.req)
+  )
+    job[dest].subject = mailSubject(dest);
   job[dest][kind] = out;
   persist();
   render();
@@ -3425,6 +3679,13 @@ async function act(a) {
       el.href = URL.createObjectURL(
         new Blob([Uint8Array.from(atob(x.base64), (c) => c.charCodeAt(0))]),
       );
+      if (x.totalBytes >= 2000000)
+        toast(
+          doc(
+            "Lampiran mencapai 2 MB. Gunakan Kompres PDF sebelum mengirim.",
+            "Attachments reach 2 MB. Compress the PDFs before sending.",
+          ),
+        );
       el.download = x.name;
       el.click();
       setTimeout(() => URL.revokeObjectURL(el.href), 30000);
@@ -3434,6 +3695,10 @@ async function act(a) {
       tab = v;
       render();
       break;
+    case "generateApp":
+      tab = v;
+      render();
+      return ai(v);
     case "compose":
       compose(lang);
       track("letter");
@@ -3445,7 +3710,11 @@ async function act(a) {
       go("pricing");
       break;
     case "copy":
-      return copy(job[lang][tab]);
+      return copy(
+        tab === "subject"
+          ? job[lang].subject || mailSubject(lang)
+          : job[lang][tab],
+      );
     case "reply":
       return copy($('[data-k="response"]').value);
     case "savejob":
@@ -3701,10 +3970,17 @@ document.addEventListener("input", (e) => {
     if (a === "cv") cv[v] = val;
     if (a === "job") {
       if (["company", "role"].includes(v) && job[v] !== val) {
-        job.id = {};
-        job.en = {};
+        delete job.id.subject;
+        delete job.en.subject;
       }
       job[v] = val;
+      if (v === "subjectRule") {
+        job.id.subject = mailSubject("id");
+        job.en.subject = mailSubject("en");
+      }
+      if (tab === "subject" && $("#root [data-k='output.subject']"))
+        $("#root [data-k='output.subject']").value =
+          job[lang].subject || mailSubject(lang);
     }
     if (a === "output") job[lang][v] = val;
     try {
