@@ -13,23 +13,35 @@ export function forget() {
 }
 async function send(action, payload, tries = 1) {
   let res;
+  const timeout = new AbortController();
+  const timer = setTimeout(
+    () => timeout.abort(),
+    action === "ai" ? 385000 : 45000,
+  );
   try {
     res = await (
       await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ token, action, payload }),
-        signal: AbortSignal.timeout(action === "ai" ? 180000 : 45000),
+        signal: timeout.signal,
+        redirect: "follow",
+        credentials: "same-origin",
+        referrerPolicy: "no-referrer",
       })
     ).json();
   } catch (e) {
     if (action === "batch" && tries) return send(action, payload, 0);
-    if (e.name === "TimeoutError")
+    if (timeout.signal.aborted)
       throw Error("Waktu tunggu habis. Silakan coba lagi.");
     throw Error(
       "Layanan tidak dapat dihubungi. Periksa koneksi internet Anda.",
     );
+  } finally {
+    clearTimeout(timer);
   }
+  if (typeof res?.ok !== "boolean" || (!res.ok && !res.error))
+    throw Error("Respons server belum valid. Silakan coba lagi.");
   if (!res.ok) {
     if (res.error.code === "SERVER_BUSY" && tries)
       return send(action, payload, 0);

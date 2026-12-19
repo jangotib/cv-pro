@@ -297,6 +297,61 @@ function toolCards() {
     "</div>"
   );
 }
+function hasDraft() {
+  return !!(
+    [
+      cv.nama,
+      cv.hp,
+      cv.email,
+      cv.city,
+      cv.link,
+      cv.web,
+      cv.photo,
+      cv.roleidn,
+      cv.roleen,
+      ...cv.idn,
+      ...cv.en,
+      job.company,
+      job.role,
+      job.desc,
+      job.req,
+      job.hr,
+      job.id?.letter,
+      job.en?.letter,
+      job.id?.email,
+      job.en?.email,
+      vacancyText(),
+    ].some(Boolean) ||
+    Object.keys(cv).some((k) => /^ref(Name|Contact|Role)/.test(k) && cv[k]) ||
+    Object.values(cv.historyCV || {}).some((v) =>
+      Object.values(v || {}).some(
+        (g) => g?.extra || g?.rows?.some((r) => Object.values(r).some(Boolean)),
+      ),
+    )
+  );
+}
+function resumeCard() {
+  return card(
+    "<h3>" +
+      tr("Lanjutkan draf CV Anda?", "Continue your saved CV?") +
+      "</h3><p>" +
+      tr(
+        "Draf terakhir tersedia di perangkat ini.",
+        "Your latest draft is on this device.",
+      ) +
+      "</p>" +
+      row(
+        b("continueCV", tr("Lanjutkan pengisian", "Continue editing")),
+        b(
+          "clearDraft",
+          tr("Hapus dan mulai dari awal", "Clear and start over"),
+          "outline",
+        ),
+      ),
+  );
+}
+let reopened = location.hash === "#build" && hasDraft();
+if (reopened) step = get(state() + ".step", 0);
 function home() {
   return `<article class="poster"><div class="scene"><div class="art"><img src="./assets/hero.webp" alt="Profesional di depan laptop"><div class="dots"></div>
 <svg class="doodles" viewBox="0 0 600 500" fill="none" stroke="#081343" stroke-width="3" stroke-linecap="round">
@@ -468,53 +523,137 @@ function portrait() {
     ? '<div class="headshot">' +
         (cv.photo
           ? `<img width="68" height="68" src="data:image/jpeg;base64,${esc(cv.photo)}" alt="Foto">` +
+            b("adjustPhoto", tr("Atur foto", "Adjust photo"), "outline") +
             b("clearphoto", tr("Hapus foto", "Remove photo"), "ghost")
           : "") +
         "<label>" +
         tr("Foto profil (opsional)", "Profile photo (optional)") +
         '<input type="file" accept="image/png,image/jpeg,image/webp" id="cvphoto"></label><small>' +
         tr(
-          "Foto dipotong persegi dari tengah. Gunakan JPG, PNG atau WebP.",
-          "Centered square crop. Use JPG, PNG or WebP.",
+          "Atur posisi dan perbesaran. Gunakan JPG, PNG atau WebP.",
+          "Adjust position and zoom. Use JPG, PNG or WebP.",
         ) +
         "</small></div>"
     : "";
 }
+const photoSources = new WeakMap();
 async function readPhoto(file) {
   if (!file) return;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 12e6)
     throw Error("JPG, PNG, WebP · Maks. 12 MB");
   const target = cv,
     img = await createImageBitmap(file),
-    size = Math.min(img.width, img.height),
-    canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 200;
-  let ctx = canvas.getContext("2d");
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, 200, 200);
-  ctx.drawImage(
-    img,
-    (img.width - size) / 2,
-    (img.height - size) / 2,
-    size,
-    size,
-    0,
-    0,
-    200,
-    200,
-  );
-  img.close();
-  for (let q of [0.86, 0.72, 0.58, 0.42, 0.25, 0.15]) {
-    let data = canvas.toDataURL("image/jpeg", q).split(",")[1];
-    if (data.length <= 12500) {
-      if (cv !== target) return;
-      cv.photo = data;
-      persist();
-      render();
-      return;
-    }
+    prev = photoSources.get(target);
+  if (target !== cv) {
+    img.close();
+    return;
   }
-  throw Error(tr("Coba foto lain.", "Try another photo."));
+  const slider = (id, label, max, value) =>
+    "<label>" +
+    label +
+    '<input type="range" id="' +
+    id +
+    '" min="' +
+    (id === "zoom" ? 100 : 0) +
+    '" max="' +
+    max +
+    '" value="' +
+    value +
+    '"></label>';
+  modal(
+    "<h3>" +
+      tr("Atur foto", "Adjust photo") +
+      '</h3><canvas id="crop" width="200" height="200" style="display:block;margin:16px auto;max-width:100%;border-radius:' +
+      (["T1", "T5"].includes(cv.template) ? "3%" : "50%") +
+      '"></canvas>' +
+      slider("zoom", tr("Perbesar", "Zoom"), 300, 100) +
+      slider("cropX", tr("Posisi horizontal", "Horizontal position"), 100, 50) +
+      slider("cropY", tr("Posisi vertikal", "Vertical position"), 100, 50) +
+      '<div class="row"><button id="applyCrop">' +
+      tr("Pakai foto", "Apply photo") +
+      '</button><button class="outline" id="resetCrop">' +
+      tr("Atur ulang", "Reset") +
+      "</button></div>",
+  );
+  const canvas = $("#crop"),
+    ctx = canvas.getContext("2d"),
+    inputs = [$("#zoom"), $("#cropX"), $("#cropY")];
+  function draw() {
+    const [z, x, y] = inputs.map((e) => +e.value / 100),
+      side = Math.min(img.width, img.height) / z;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 200, 200);
+    ctx.drawImage(
+      img,
+      (img.width - side) * x,
+      (img.height - side) * y,
+      side,
+      side,
+      0,
+      0,
+      200,
+      200,
+    );
+  }
+  function reset(values = [100, 50, 50]) {
+    inputs.forEach((el, i) => {
+      el.value = values[i];
+      el.oninput = draw;
+    });
+    draw();
+  }
+  reset(prev?.file === file ? prev.values : undefined);
+  $("#resetCrop").onclick = () => reset();
+  dlg.addEventListener("close", () => img.close(), { once: true });
+  $("#applyCrop").onclick = () => {
+    for (let q of [0.86, 0.72, 0.58, 0.42, 0.25, 0.15]) {
+      let data = canvas.toDataURL("image/jpeg", q).split(",")[1];
+      if (data.length <= 12500) {
+        if (cv !== target) return;
+        photoSources.set(target, {
+          file,
+          values: inputs.map((el) => el.value),
+        });
+        dlg.close();
+        cv.photo = data;
+        persist();
+        render();
+        return;
+      }
+    }
+    toast(tr("Coba foto lain.", "Try another photo."));
+  };
+}
+function levelOptions(category, old) {
+  const opts =
+    category === "language"
+      ? [
+          ["Pemula", "Beginner", "A1"],
+          ["Dasar", "Elementary", "A2"],
+          ["Menengah", "Intermediate", "B1"],
+          ["Menengah atas", "Upper intermediate", "B2"],
+          ["Mahir", "Advanced", "C1"],
+          ["Fasih", "Proficient", "C2"],
+          ["Penutur asli", "Native"],
+        ]
+      : category === "tech"
+        ? [
+            ["Dasar", "Basic"],
+            ["Menengah", "Intermediate"],
+            ["Mahir", "Advanced"],
+            ["Ahli", "Expert"],
+          ]
+        : [
+            ["Dasar", "Basic"],
+            ["Terampil", "Skilled"],
+            ["Mahir", "Advanced"],
+            ["Sangat mahir", "Highly skilled"],
+          ];
+  const values = opts.map(
+    ([id, en, code]) => doc(id, en) + (code ? " (" + code + ")" : ""),
+  );
+  if (old && !values.includes(old)) values.push(old);
+  return [["", tr("Pilih tingkat", "Choose level")], ...values];
 }
 const recordTitle = (s) =>
   [
@@ -877,9 +1016,11 @@ function records(s) {
                       ? " *"
                       : ""),
                   r[k],
-                  k === "degree" && L() === "en"
-                    ? type.map((v) => [v, degrees[v] || v])
-                    : type,
+                  k === "level"
+                    ? levelOptions(r.category, r.level)
+                    : k === "degree" && L() === "en"
+                      ? type.map((v) => [v, degrees[v] || v])
+                      : type,
                   h,
                 ) +
                 "</div>" +
@@ -972,10 +1113,20 @@ let message = "",
   progressText = "";
 function aiFailure(err) {
   const reason = String(err?.message || "");
+  if (/Penyedia AI berubah/i.test(reason))
+    return doc(
+      "Pengaturan AI telah diperbarui. Klik lagi untuk melanjutkan.",
+      "AI settings changed. Please try again.",
+    );
   if (/429|kuota|batas AI/i.test(reason))
     return doc(
       "Kuota AI terbatas. Coba lagi nanti.",
       "AI request limit reached. Try again later.",
+    );
+  if (/isi atau angka|format jawaban/i.test(reason))
+    return doc(
+      "Hasil AI tidak lolos pemeriksaan isi atau angka. Draf tetap tersimpan. Silakan coba lagi.",
+      "AI output failed the content or number check. Your draft is saved. Please retry.",
     );
   if (/waktu tunggu|timeout/i.test(reason))
     return doc(
@@ -996,9 +1147,20 @@ function aiFailure(err) {
     doc("AI tidak merespons. Coba lagi.", "No response from AI. Please retry.")
   );
 }
+let translationStarted = 0;
+function elapsedAI() {
+  return Math.floor((Date.now() - translationStarted) / 1000) + " s";
+}
 function languageStatus() {
   if (translationBusy)
-    return '<p class="translation" role="status">' + esc(progressText) + "</p>";
+    return (
+      '<p class="translation" role="status">' +
+      '<span class="aiSpin" aria-hidden="true"></span>' +
+      esc(progressText) +
+      ' <small aria-hidden="true" id="aiElapsed">' +
+      elapsedAI() +
+      "</small></p>"
+    );
   if (pending(cv, L())) {
     const hint = doc(
       "Pratinjau draf masih memuat teks yang belum diterjemahkan.",
@@ -1050,10 +1212,15 @@ async function switchLanguage(target, retry = false, force = false) {
   const live = () => cv === initial && lang === target && run === translationId;
   message = "";
   progressText = doc("Menyiapkan terjemahan…", "Preparing translation…");
+  translationStarted = Date.now();
   translationBusy = !!tasks.length && !!address();
   persist();
   render();
   if (!translationBusy) return;
+  const ticker = setInterval(() => {
+    const t = $("#aiElapsed");
+    if (t && live()) t.textContent = elapsedAI();
+  }, 1000);
   try {
     const provider = await consentFor("fields", live);
     if (!live()) return;
@@ -1096,6 +1263,7 @@ async function switchLanguage(target, retry = false, force = false) {
       if (!inputLanguage()) toast(message);
     }
   } finally {
+    clearInterval(ticker);
     if (run === translationId) translationBusy = false;
     if (live()) {
       if (
@@ -1105,7 +1273,16 @@ async function switchLanguage(target, retry = false, force = false) {
         for (const el of document.querySelectorAll("[data-k]")) {
           let [kind, k, f] = el.dataset.k.split(".");
           if (el.type === "checkbox") continue;
-          if (kind === "record") el.value = group(step)?.rows[k]?.[f] ?? "";
+          if (kind === "record") {
+            const val = group(step)?.rows[k]?.[f] ?? "";
+            if (
+              f === "level" &&
+              val &&
+              !Array.from(el.options).some((o) => o.value === val)
+            )
+              el.add(new Option(val, val));
+            el.value = val;
+          }
           if (kind === "legacy") el.value = group(step)?.extra || "";
           if (kind === "section") el.value = cv[dest][k] || "";
           if (kind === "cv" && k === "role" + dest) el.value = cv[k] || "";
@@ -1548,6 +1725,7 @@ function builder() {
           ),
         ) +
         row(
+          b("clearDraft", tr("Hapus draf", "Clear draft"), "ghost"),
           b("save", tr("Simpan CV", "Save CV"), "ghost", "save"),
           link("preview", tr("Pratinjau", "Preview"), "ghost", "eye"),
         ),
@@ -1610,6 +1788,20 @@ function jobFields() {
       "Professional",
       "Career Switcher",
     ])
+  );
+}
+function closeLetter(text) {
+  let body = text
+    .trim()
+    .replace(
+      /(?:^|\n)\s*(?:hormat (?:saya|kami)|salam hormat|salam hangat|salam)[,.! ]*(?:\n[\s\S]*)?$/i,
+      "",
+    )
+    .trim();
+  if (!/terima\s*kasih/i.test(body.slice(-260)))
+    body += "\n\nAtas perhatian Bapak/Ibu, saya ucapkan terima kasih.";
+  return (
+    body + "\n\nHormat saya,\n\n\n\n" + (cv.nama?.trim() || "[Nama Lengkap]")
   );
 }
 function compose(l) {
@@ -1687,6 +1879,7 @@ function compose(l) {
         : "Saya siap menjelaskan hasil kerja ini dalam wawancara.",
       sign,
     ].join("\n\n");
+  if (!eng) v.letter = closeLetter(v.letter);
   persist();
 }
 function letter() {
@@ -1792,6 +1985,7 @@ async function ai(kind) {
     original !== JSON.stringify([cv, job])
   )
     return toast("Isian berubah. Saran AI tidak diterapkan.");
+  if (dest === "id" && kind === "letter") out = closeLetter(out);
   if (
     !confirm(
       "Tinjau saran AI sebelum mengganti isian.\n\n" +
@@ -2632,8 +2826,8 @@ const pages = {
     ) +
     "<p>" +
     tr(
-      "Untuk portal ATS, pilih tata letak satu kolom seperti Estelle Classic atau Rachel. Foto bersifat opsional.",
-      "For ATS portals, choose a single column like Estelle Classic or Rachel. Photos are optional.",
+      "Untuk portal ATS, pilih tata letak satu kolom seperti ATS Klasik atau ATS Minimalis. Foto bersifat opsional.",
+      "For ATS portals, choose a single column like ATS Klasik or ATS Minimalis. Photos are optional.",
     ) +
     "</p>" +
     gallery(),
@@ -2652,13 +2846,26 @@ const pages = {
   pdf: () => pdf?.view() || "",
   admin: () => adminUI?.view() || "",
 };
+const templateNames = new Map(
+  CVP.seed().CV_Templates.map((t) => [t.TemplateID, t.Nama]),
+);
 function render() {
+  for (const t of cat.CV_Templates || [])
+    if (templateNames.has(t.TemplateID))
+      t.Nama = templateNames.get(t.TemplateID);
+  if (route === "build")
+    try {
+      set(state() + ".step", step);
+    } catch {}
   document.documentElement.lang = inputLanguage() ? lang : en ? "en" : "id";
   root.innerHTML =
     (route === "admin" ? "" : header()) +
     '<main class="' +
     (route === "admin" ? "" : "wrap") +
     '">' +
+    ((route === "home" && hasDraft()) || (route === "build" && reopened)
+      ? resumeCard()
+      : "") +
     pages[route]() +
     "</main>";
   if (route === "admin" && $("aside .active"))
@@ -2837,6 +3044,7 @@ async function act(a) {
       modal(paper(lang, sample(v)) + b("pick:" + v, tr("Pilih", "Select")));
       break;
     case "pick":
+      reopened = false;
       cv.template = v;
       step = 0;
       persist();
@@ -2904,7 +3112,47 @@ async function act(a) {
       window.scrollTo(0, 0);
       break;
 
+    case "continueCV":
+      reopened = false;
+      step = get(state() + ".step", 0);
+      go("build");
+      break;
+    case "clearDraft":
+      if (
+        !confirm(
+          tr(
+            "Hapus draf aktif di perangkat ini, termasuk kedua bahasa, foto, lowongan, dan surat? CV lain serta salinan di akun tetap tersimpan. Tindakan ini tidak dapat dibatalkan.",
+            "Clear this local draft in both languages, including its photo, vacancy and letter? Other CVs and account copies are kept. This cannot be undone.",
+          ),
+        )
+      )
+        return;
+      translationId++;
+      translationBusy = false;
+      summaryBackup = null;
+      message = localNotice = "";
+      reopened = false;
+      saveVacancy("");
+      set(
+        state() + ".list",
+        get(state() + ".list", []).filter((x) => x.id !== cv.id),
+      );
+      photoSources.delete(cv);
+      cv = fresh();
+      job = newJob();
+      step = 0;
+      lang = "id";
+      set("lang", lang);
+      persist();
+      go("build");
+      break;
+    case "adjustPhoto":
+      return readPhoto(
+        photoSources.get(cv)?.file ||
+          (await (await fetch("data:image/jpeg;base64," + cv.photo)).blob()),
+      );
     case "clearphoto":
+      photoSources.delete(cv);
       delete cv.photo;
       persist();
       render();
@@ -3195,6 +3443,10 @@ document.addEventListener("input", (e) => {
     k = el.dataset.k,
     val = el.value;
   if (!k) return;
+  if (route === "build" && reopened) {
+    reopened = false;
+    $("[data-a=continueCV]")?.parentElement?.parentElement?.remove();
+  }
   let [a, v] = k.split(".");
   if (a === "record" || a === "legacy") {
     const g = ensure(step);
@@ -3205,6 +3457,11 @@ document.addEventListener("input", (e) => {
       const r = g.rows[+v],
         key = k.split(".")[2];
       mark(cv, L(), step + "." + v + "." + key);
+      if (key === "category" && r.category !== val) {
+        r.level = "";
+        const sibling = group(step, other(L()))?.rows[+v];
+        if (sibling) sibling.level = "";
+      }
       r[key] = key === "current" ? el.checked : val;
       if (key === "current" && el.checked) r.to = "";
       const paired = group(step, other(L()));
@@ -3221,7 +3478,7 @@ document.addEventListener("input", (e) => {
     } catch {
       toast("Penyimpanan penuh.");
     }
-    if (el.type === "checkbox") render();
+    if (el.type === "checkbox" || k.endsWith(".category")) render();
     else {
       $("#preview").innerHTML = paper();
       $("#recordError").textContent = recordError(step);

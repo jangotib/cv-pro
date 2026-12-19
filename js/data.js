@@ -1,16 +1,16 @@
 // Data awal dan aturan yang juga dijalankan di Apps Script.
 var CVP = (() => {
   const types = [
-    "Estelle Classic",
-    "Cahaya",
-    "Olivia Sage",
-    "Estelle Gold",
-    "Olivia Navy",
-    "Wilson Blue",
-    "Rachel",
-    "Dani",
-    "Satria",
-    "Matthew",
+    "ATS Klasik",
+    "Lulusan Baru · Foto",
+    "Administrasi · Dua Kolom",
+    "Teknik & Proyek",
+    "Manajerial · Dua Kolom",
+    "Penjualan · Foto",
+    "ATS Minimalis",
+    "Kreatif & Portofolio",
+    "Eksekutif · Kronologis",
+    "Keuangan & Audit",
   ];
   const orders = [
     [0, 3, 2, 4, 1, 5],

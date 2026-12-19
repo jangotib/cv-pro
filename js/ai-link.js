@@ -1,5 +1,5 @@
 import { api, read, demo } from "./api.js";
-import { safe } from "./english.js";
+import { safe, degrees } from "./english.js";
 import { verifyTranslations } from "./bilingual.js";
 // One installation, one trusted backend. Never accept a per-browser override.
 const configured = demo ? "" : window.APP_CONFIG.GAS_URL || "";
@@ -19,7 +19,19 @@ export function ask(info, payload) {
   return api("ai", { ...payload, consent: true, version: info.aiVersion });
 }
 export async function translate(tasks, lang, info, live, progress) {
-  const lines = tasks.map((t) => t.raw.split(/\r?\n/));
+  // Expand degree codes in legacy education lines before digit checks.
+  const lines = tasks.map((t) =>
+    t.raw
+      .split(/\r?\n/)
+      .map((line) =>
+        lang === "en"
+          ? line.replace(
+              /^(\s*)(S[123]|D[1234])(?=\s|$)/,
+              (_, pad, code) => pad + degrees[code],
+            )
+          : line,
+      ),
+  );
   const unique = [
     ...new Set(
       lines

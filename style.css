@@ -1294,3 +1294,9 @@ fieldset.history {
 .summaryTool .row {flex-wrap:wrap}
 .summaryTool .summaryAction {flex:2 1 185px; white-space:normal}
 .summaryTool #summaryStatus {margin:10px 0 14px; line-height:1.45; overflow-wrap:anywhere}
+
+.aiSpin{display:inline-block;vertical-align:middle;width:1.15em;height:1.15em;border:.16em solid #b3c5fb;border-top-color:#143ec5;border-right-color:#143ec5;border-radius:50%;margin-right:.6em;animation:aiRotate .85s linear infinite}
+@keyframes aiRotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.aiSpin{animation:none}}
+dialog input[type=range]{padding:0;accent-color:#143ec5;min-height:36px;width:100%}
+#aiElapsed{font-variant-numeric:tabular-nums;white-space:nowrap}
