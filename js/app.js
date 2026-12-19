@@ -1,3 +1,4 @@
+import { targetedFacts, validateSummary } from "./summary.js";
 import { englishNumber, place, degrees, suspect } from "./english.js";
 import {
   fixed,
@@ -996,7 +997,7 @@ function connect() {
         "Hubungkan CV Pro dengan penyedia AI di Apps Script Anda.",
         "Use your Apps Script AI providers.",
       ),
-      "CV PRO · 1.5",
+      "CV PRO · 1.6",
     ) +
     card(
       row(
@@ -1263,10 +1264,15 @@ async function consentFor(kind, live) {
           "Terjemahkan teks CV otomatis setiap kali berganti bahasa untuk draf ini selama tab terbuka?",
           "Automatically translate CV text when switching languages for this draft while this tab is open?",
         )
-      : doc(
-          "Izinkan pengiriman isi riwayat untuk membuat dan menulis ulang ringkasan draf ini selama tab terbuka?",
-          "Allow this draft’s career details to be sent for summaries and rewrites while this tab is open?",
-        );
+      : kind === "targetSummary"
+        ? doc(
+            "Izinkan AI membaca riwayat CV dan deskripsi lowongan untuk menyusun dan menulis ulang ringkasan draf ini selama tab terbuka?",
+            "Allow AI to use your career details and job description to write summaries for this draft while this tab is open?",
+          )
+        : doc(
+            "Izinkan pengiriman isi riwayat untuk membuat dan menulis ulang ringkasan draf ini selama tab terbuka?",
+            "Allow this draft’s career details to be sent for summaries and rewrites while this tab is open?",
+          );
   if (
     !confirm(
       prompt +
@@ -1283,17 +1289,81 @@ async function consentFor(kind, live) {
   grants.add(scope);
   return info;
 }
+// Keep vacancy notes separate from the CV, translations, orders and PDFs.
+function vacancyText() {
+  return get(state() + ".targets", {})[cv.id] || "";
+}
+function saveVacancy(text, id = cv.id) {
+  const key = state() + ".targets",
+    notes = get(key, {});
+  if (text) notes[id] = text;
+  else delete notes[id];
+  set(key, notes);
+}
+function summaryLabel(value, target) {
+  if (summaryBusy) return doc("Menyusun…", "Writing…");
+  if (target)
+    return value
+      ? doc("✦ Sesuaikan ulang dengan AI", "✦ Tailor again with AI")
+      : doc("✦ Buat ringkasan dengan AI", "✦ Tailor summary with AI");
+  return value
+    ? doc("✦ Buat ulang", "✦ Regenerate")
+    : doc("✦ Buat ringkasan AI", "✦ Generate AI summary");
+}
+function summaryHint(text) {
+  if (text.trim())
+    return address()
+      ? doc(
+          "AI akan memilih bukti dari CV yang sesuai dengan lowongan.",
+          "AI will highlight relevant evidence from your CV.",
+        )
+      : doc(
+          "Buka Koneksi AI untuk menghubungkan penyedia Anda.",
+          "Open AI connection to connect your provider.",
+        );
+  return doc(
+    "Kosongkan untuk membuat ringkasan umum dari CV.",
+    "Leave blank to create a general CV summary.",
+  );
+}
 function summaryEditor() {
   const k = L(),
     value = cv[k][0],
-    pos = cv["angle" + k] ?? 0;
+    pos = cv["angle" + k] ?? 0,
+    text = vacancyText();
+  const example = doc(
+    "Contoh kualifikasi: mahir Excel dan Accurate.\nTanggung jawab: menyusun laporan stok dan melakukan rekonsiliasi persediaan.",
+    "Qualifications: proficient in Excel and Accurate.\nResponsibilities: prepare stock reports and reconcile inventory.",
+  );
   return (
-    '<div class="summaryTool"><p>' +
+    '<div class="summaryTool">' +
+    '<label for="targetJob">' +
+    doc("Deskripsi lowongan yang dituju", "Target job description") +
+    "</label>" +
+    '<p class="jobHint">' +
     doc(
-      "Buat ringkasan dari riwayat yang sudah diisi. Pilih fokus untuk versi berikutnya, lalu sesuaikan teks sebelum meninjau CV.",
-      "Use your career details to create a summary. Pick a focus for the next version, then edit the text before reviewing your CV.",
+      "Tempel kualifikasi, tanggung jawab, atau uraian pekerjaan. Deskripsi tersimpan di browser dan tidak dicetak di CV.",
+      "Paste the requirements, responsibilities or job description. This text is saved in this browser and excluded from your CV.",
     ) +
     "</p>" +
+    '<textarea id="targetJob" data-k="targetJob" rows="5" placeholder="' +
+    esc(example) +
+    '">' +
+    esc(text) +
+    "</textarea>" +
+    '<div class="jobTools">' +
+    (job.desc || job.req
+      ? b(
+          "fromJob",
+          doc("Ambil dari Surat Lamaran", "Use cover letter vacancy"),
+          "ghost",
+        )
+      : "") +
+    '<button class="ghost" data-a="clearJob" ' +
+    (text ? "" : "hidden") +
+    ">" +
+    doc("Kosongkan", "Clear") +
+    "</button></div>" +
     field(
       "angle",
       doc("Fokus versi berikutnya", "Next focus"),
@@ -1301,28 +1371,13 @@ function summaryEditor() {
       angles.map((a, i) => [i, a[+(lang === "en")]]),
     ) +
     row(
-      b(
-        "ai:summary",
-        summaryBusy
-          ? doc("Menyusun…", "Writing…")
-          : value
-            ? doc("✦ Buat ulang", "✦ Regenerate")
-            : doc("✦ Buat ringkasan AI", "✦ Generate AI summary"),
-      ),
+      b("ai:summary", summaryLabel(value, text.trim())),
       summaryBackup?.cv === cv && summaryBackup.k === k
         ? b("restoreSummary", doc("Urungkan", "Undo"), "outline")
         : "",
     ) +
-    '<small role="status">' +
-    esc(
-      localNotice ||
-        (!url || demo
-          ? doc(
-              "Jika AI perangkat tidak tersedia, editor membuat draf sederhana dari data Anda.",
-              "If on-device AI is unavailable, the editor builds a simple draft from your details.",
-            )
-          : ""),
-    ) +
+    '<small role="status" id="summaryStatus">' +
+    esc(localNotice || summaryHint(text)) +
     "</small>" +
     field(
       "section.0",
@@ -1349,7 +1404,26 @@ async function generateSummary() {
     k = L(),
     angle = c["angle" + k] ?? 0,
     prior = c[k][0],
-    data = facts(c, k, angle);
+    description = $("#targetJob")?.value ?? vacancyText(),
+    targeted = !!description.trim(),
+    snapshot = JSON.stringify(c[k]);
+  let data,
+    applied = false;
+  if (description !== vacancyText())
+    return toast(
+      doc(
+        "Simpan deskripsi terlebih dahulu. Periksa ruang penyimpanan.",
+        "Check your storage before saving the description.",
+      ),
+    );
+  if (targeted && pending(c, k)) {
+    return toast(
+      doc(
+        "Lengkapi terjemahan CV terlebih dahulu.",
+        "Finish translating your CV first.",
+      ),
+    );
+  }
   if (!c[k].slice(1).some((s) => s.trim()))
     return toast(
       doc(
@@ -1362,31 +1436,58 @@ async function generateSummary() {
     L() === k &&
     route === "build" &&
     step === 1 &&
-    JSON.stringify(data) === JSON.stringify(facts(c, k, c["angle" + k] ?? 0)) &&
+    description === vacancyText() &&
+    angle === (c["angle" + k] ?? 0) &&
+    snapshot === JSON.stringify(c[k]) &&
     prior === c[k][0];
   summaryBusy = true;
   localNotice = "";
   render();
   try {
-    const provider = await consentFor("summary", live).catch(() => null);
+    data = targeted
+      ? targetedFacts(c, k, angle, description)
+      : facts(c, k, angle);
+    if (targeted && !address())
+      throw Error(
+        doc(
+          "Buka Koneksi AI dan sambungkan Apps Script untuk menyesuaikan ringkasan.",
+          "Open AI connection to link Apps Script before tailoring your summary.",
+        ),
+      );
+    const provider = await consentFor(
+      targeted ? "targetSummary" : "summary",
+      live,
+    );
     if (!live()) return;
+    if (!provider && (targeted || address()))
+      throw Error(
+        doc("Pembuatan ringkasan dibatalkan.", "Summary generation cancelled."),
+      );
     let result = "",
       label = "";
     try {
       if (provider) {
         result = await ask(provider, {
           kind: "summary",
+          targeted,
           text: JSON.stringify(data),
           lang,
           consent: true,
           version: provider.aiVersion,
         });
-        label = doc("Ringkasan AI", "AI summary");
+        if (targeted) result = validateSummary(result, data, k);
+        label = targeted
+          ? doc(
+              "Ringkasan AI sesuai lowongan",
+              "AI summary tailored to this job",
+            )
+          : doc("Ringkasan AI", "AI summary");
       } else {
         result = await deviceSummary(data, lang);
         label = doc("AI perangkat", "On-device AI");
       }
     } catch (err) {
+      if (provider || targeted) throw err;
       if (live()) toast(err.message);
     }
     if (!live())
@@ -1424,9 +1525,16 @@ async function generateSummary() {
         ),
       );
     }
-    summaryBackup = { cv: c, k, value: prior, angle };
+    summaryBackup = {
+      cv: c,
+      k,
+      value: prior,
+      angle,
+      bridge: c.bridge?.summary,
+    };
     mark(c, k, "summary");
     c[k][0] = result;
+    applied = true;
     c["angle" + k] = (angle + 1) % angles.length;
     localNotice =
       label +
@@ -1437,9 +1545,25 @@ async function generateSummary() {
         ". Please verify facts and figures.",
       );
     persist();
+  } catch (err) {
+    if (live())
+      localNotice =
+        err.message +
+        " " +
+        doc("Isi ringkasan tidak diganti.", "Your summary is unchanged.");
   } finally {
     summaryBusy = false;
-    if (route === "build" && step === 1 && cv === c && L() === k) render();
+    if (route === "build" && step === 1 && cv === c && L() === k) {
+      if (
+        !applied &&
+        document.activeElement?.matches("#targetJob,[data-k='section.0']") &&
+        !live()
+      ) {
+        const button = $('[data-a="ai:summary"]');
+        if (button)
+          button.textContent = summaryLabel(c[k][0], vacancyText().trim());
+      } else render();
+    }
   }
 }
 
@@ -2712,6 +2836,11 @@ function render() {
 async function change() {
   dlg.close();
   route = location.hash.slice(1) || "home";
+  if (route === "summary") {
+    route = "build";
+    step = 1;
+    history.replaceState(null, "", "#build");
+  }
   if (!Object.hasOwn(pages, route)) route = "home";
   window.scrollTo(0, 0);
   if (inputLanguage()) {
@@ -2769,7 +2898,7 @@ async function change() {
   render();
 }
 async function login(credential) {
-  let prev = { cv, job };
+  let prev = { cv, job, description: vacancyText() };
   me = await api("login", { credential });
   remember();
   restore();
@@ -2778,6 +2907,7 @@ async function login(credential) {
   if (next || (prev.cv.nama && confirm("Gunakan draf lokal di akun ini?"))) {
     cv = prev.cv;
     job = prev.job;
+    if (prev.description) saveVacancy(prev.description);
     persist();
   }
   let target = next || "account";
@@ -2858,11 +2988,36 @@ async function act(a) {
       return switchLanguage(lang, true, true);
     case "retryTranslation":
       return switchLanguage(lang, true);
+    case "fromJob":
+    case "clearJob": {
+      const box = $("#targetJob");
+      if (!box) return;
+      if (
+        k === "fromJob" &&
+        box.value.trim() &&
+        !confirm(
+          doc(
+            "Ganti deskripsi dengan lowongan dari Surat Lamaran?",
+            "Replace this description with your cover letter vacancy?",
+          ),
+        )
+      )
+        return;
+      box.value =
+        k === "clearJob"
+          ? ""
+          : [job.role, job.req, job.desc].filter(Boolean).join("\n");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.focus();
+      return;
+    }
     case "restoreSummary": {
       if (summaryBackup?.cv === cv && summaryBackup.k === L()) {
         cv[L()][0] = summaryBackup.value;
         cv["angle" + L()] = summaryBackup.angle;
-        mark(cv, L(), "summary");
+        if (summaryBackup.bridge)
+          (cv.bridge ??= {}).summary = summaryBackup.bridge;
+        else if (cv.bridge) delete cv.bridge.summary;
         summaryBackup = null;
         localNotice = "";
         persist();
@@ -3116,6 +3271,7 @@ async function act(a) {
           state() + ".list",
           get(state() + ".list", []).filter((y) => y.id !== x.id),
         );
+        saveVacancy("", x.id);
         if (x.id === cv.id) cv = fresh();
         persist();
         render();
@@ -3127,6 +3283,7 @@ async function act(a) {
       if (confirm("Hapus draf di perangkat ini?")) {
         localStorage.removeItem("cvp." + state());
         localStorage.removeItem("cvp." + state() + ".list");
+        localStorage.removeItem("cvp." + state() + ".targets");
         cv = fresh();
         job = newJob();
         render();
@@ -3144,6 +3301,7 @@ async function act(a) {
       await api(k === "delete" ? "deleteAccount" : "logout");
       localStorage.removeItem("cvp." + state());
       localStorage.removeItem("cvp." + state() + ".list");
+      localStorage.removeItem("cvp." + state() + ".targets");
       forget();
       location.reload();
       break;
@@ -3227,6 +3385,24 @@ document.addEventListener("input", (e) => {
     return;
   }
   if (a === "cv" && v.startsWith("refRole")) mark(cv, L(), "ref" + v.slice(-1));
+  if (a === "targetJob") {
+    localNotice = "";
+    try {
+      saveVacancy(val);
+    } catch {
+      localNotice = doc(
+        "Penyimpanan penuh. Deskripsi belum tersimpan.",
+        "Storage full. Job description not saved.",
+      );
+    }
+    $("#summaryStatus").textContent = localNotice || summaryHint(val);
+    $('[data-a="ai:summary"]').textContent = summaryLabel(
+      cv[L()][0],
+      val.trim(),
+    );
+    $('[data-a="clearJob"]').hidden = !val;
+    return;
+  }
   if (a === "angle") {
     cv["angle" + L()] = +val;
     persist();
@@ -3242,6 +3418,13 @@ document.addEventListener("input", (e) => {
       mark(cv, L(), "summary");
       cv[L()][+v] = val;
       localNotice = "";
+      if ($("#summaryStatus")) {
+        $("#summaryStatus").textContent = summaryHint(vacancyText());
+        $('[data-a="ai:summary"]').textContent = summaryLabel(
+          val,
+          vacancyText().trim(),
+        );
+      }
     }
     if (a === "cv" && v === "role" + L()) mark(cv, L(), "role");
     if (a === "cv") cv[v] = val;
