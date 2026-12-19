@@ -49,13 +49,6 @@ export function englishNumber(s) {
       : n,
   );
 }
-const amounts = {
-  juta: "million",
-  ribu: "thousand",
-  miliar: "billion",
-  milyar: "billion",
-  triliun: "trillion",
-};
 const residue =
   /\b(?:untuk|serta|dengan|menjadi|hingga|sebagai|terhadap|sebesar|melalui|pada|oleh|dari|yang|dalam|berhasil|berpengalaman|menggunakan|membuat|melakukan|menyusun|mengelola|mengembangkan|meningkatkan|memimpin|membantu|menyiapkan|juara|kompetisi|nasional|penghargaan|pencapaian|pelanggan|divisi|himpunan|mahasiswa|jurusan|akuntansi|analis|teknik|manajemen|staf|jabatan|menyediakan|menjadwalkan|meningkat|tinggi|menjalankan|bertugas|mengatur|menteri|sekolah|pengurus|pemenang|bertugas|menurunkan|program studi|skripsi|lulusan|performa|analisis|strategi|kampanye|pemasaran|penjualan|keuangan|bulan|tahun|juta|miliar|orang|anggaran|iklan|kegiatan|pelatihan|kerja|pengalaman|keahlian|keterampilan|perusahaan|jabatan|bertanggung|pelayanan|berkolaborasi|beranggotakan|pengikut|keputusan|bisnis|pengembangan|pembuatan|menangani|secara|berbagai|konsumen|harian|bulanan|mingguan|laporan|tingkat|magang|pengelolaan|menjaga|penyusunan|bekerja|lulus|mencapai|pelaksanaan|dan)\b/i;
 export function suspect(s) {
@@ -76,22 +69,105 @@ export function safe(source, value) {
     /\[(?:kontak|email)\]/i.test(value)
   )
     return false;
-  const nums = (s) => s.match(/\d+/g)?.join("/") || "";
+  return cvNumbersMatch_(source, value, "en");
+}
+// Keep this pure comparison in sync between Apps Script and the browser.
+export function cvNumbersMatch_(source, target, lang) {
   if (
-    nums(source) !== nums(value) ||
-    source.split("\n").filter((x) => x.trim()).length !==
-      value.split("\n").filter((x) => x.trim()).length
+    typeof target !== "string" ||
+    !target.trim() ||
+    /\[(kontak|email)\]|[\r\n]/i.test(target)
   )
     return false;
-  if ((source.match(/%/g) || []).length !== (value.match(/%/g) || []).length)
-    return false;
-  if (/\bRp\s*\d/i.test(source) && !/(?:IDR|Rp)\s*\d/i.test(value))
-    return false;
-  for (let [k, v] of Object.entries(amounts))
-    if (
-      new RegExp("\\b" + k + "\\b", "i").test(source) &&
-      !value.toLowerCase().includes(v)
-    )
-      return false;
-  return true;
+  const words = {};
+  for (const list of [
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen",
+    "nol satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas",
+  ])
+    list.split(" ").forEach((w, i) => (words[w] = String(i)));
+  const scales = {
+    ribu: 3,
+    thousand: 3,
+    juta: 6,
+    million: 6,
+    miliar: 9,
+    milyar: 9,
+    billion: 9,
+    triliun: 12,
+    trillion: 12,
+  };
+  function tokens(input, en) {
+    let text = input
+      .toLowerCase()
+      .replace(
+        /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](one|two|three|four|five|six|seven|eight|nine))?\b/g,
+        (_, a, b) =>
+          String(
+            (2 +
+              "twenty thirty forty fifty sixty seventy eighty ninety"
+                .split(" ")
+                .indexOf(a)) *
+              10 +
+              Number(words[b] || 0),
+          ),
+      )
+      .replace(/\b[a-z]+\b/g, (w) =>
+        Object.prototype.hasOwnProperty.call(words, w) ? words[w] : w,
+      );
+    text = text
+      .replace(/\b([1-9]) hundred(?:[ -](?:and )?(\d{1,2})\b)?/g, (_, a, b) =>
+        String(Number(a) * 100 + Number(b || 0)),
+      )
+      .replace(/\b([2-9]) belas\b/g, (_, a) => String(10 + Number(a)))
+      .replace(/\b([2-9]) puluh(?: ([1-9])\b)?/g, (_, a, b) =>
+        String(10 * Number(a) + Number(b || 0)),
+      )
+      .replace(/\b([1-9]) ratus(?: (\d{1,2})\b)?/g, (_, a, b) =>
+        String(100 * Number(a) + Number(b || 0)),
+      )
+      .replace(
+        /\b(\d+(?:[.,]\d+)*)\s*(juta|million|miliar|billion|triliun|trillion|thousand|ribu)?\s*(rupiah|idr)\b/g,
+        (_, a, b) => "idr " + a + " " + (b || ""),
+      );
+    const found = [];
+    text.replace(
+      /(\bidr|\brp\.?|\busd|\beur|\$|€)?\s*([+−-]?)(\d+(?:[.,]\d+)*)(?:\s*(million|juta|billion|miliar|milyar|trillion|triliun|thousand|ribu)\b)?(?:\s*(%|percent\b|persen\b)|([+]))?/g,
+      (_, unit, sign, n, scale, pct, plus) => {
+        const group = en ? "," : ".",
+          decimal = en ? "." : ",";
+        const parts = n.split(decimal);
+        if (
+          parts.length > 2 ||
+          (parts[1] || "").includes(group) ||
+          (parts[0].includes(group) &&
+            !(en ? /^\d{1,3}(,\d{3})+$/ : /^\d{1,3}(\.\d{3})+$/).test(parts[0]))
+        ) {
+          found.push("literal" + _.trim());
+          return _;
+        }
+        let digits = parts[0].split(group).join("") + (parts[1] || "");
+        let power = (scales[scale] || 0) - (parts[1] || "").length;
+        digits = digits.replace(/^0+(?=\d)/, "");
+        while (digits.length > 1 && digits.endsWith("0")) {
+          digits = digits.slice(0, -1);
+          power++;
+        }
+        const currency = /^(idr|rp)/.test(unit || "")
+          ? "IDR"
+          : unit === "€"
+            ? "eur"
+            : unit || "";
+        found.push([
+          currency,
+          sign === "−" ? "-" : sign,
+          digits,
+          digits === "0" ? 0 : power,
+          pct ? "%" : plus || "",
+        ]);
+        return _;
+      },
+    );
+    return JSON.stringify(found);
+  }
+  return tokens(source, lang === "id") === tokens(target, lang !== "id");
 }

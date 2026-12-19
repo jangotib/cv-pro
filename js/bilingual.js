@@ -1,4 +1,4 @@
-import { suspect } from "./english.js";
+import { suspect, cvNumbersMatch_ } from "./english.js";
 export const other = (k) => (k === "en" ? "idn" : "en");
 export const fixed = new Set([
   "from",
@@ -48,11 +48,13 @@ const fields = {
 // Satu status per kolom. Bahasa tujuan otomatis boleh disegarkan, suntingan asli selalu dipertahankan.
 export function mark(c, k, path) {
   const m = (c.bridge ??= {});
+  if (c.lineProgress) delete c.lineProgress[path];
   const owner = m[path];
   if (owner === "manual" || owner?.startsWith(k)) m[path] = "manual";
   else if (owner) m[path] = other(k) + "*";
 }
 export function rearrange(c, s, k, i, action) {
+  delete c.lineProgress;
   const g = c.historyCV[other(k)]?.[s],
     prefix = s + ".";
   const move = (arr) => {
@@ -112,11 +114,18 @@ export function mirror(c, dst, sync, force = false) {
     tasks.push({
       raw,
       path,
-      apply(value) {
+      prior: state === dst + "?" && !force ? b[bk] : null,
+      completed: state === dst + "?" && !force ? c.lineProgress?.[path] : null,
+      apply(value, done) {
         if (m[path] !== dst + "?" || a[ak] !== raw || b[bk] !== original)
           return;
         b[bk] = value;
-        m[path] = dst;
+        if (done) {
+          (c.lineProgress ??= {})[path] = done;
+        } else {
+          if (c.lineProgress) delete c.lineProgress[path];
+          m[path] = dst;
+        }
       },
     });
   }
@@ -167,7 +176,7 @@ export function pending(c, k) {
     (x) => x === k + "?" || x === k + "*",
   );
 }
-export function verifyTranslations(raw, translation) {
+export function verifyTranslations(raw, translation, lang = "en") {
   if (
     !Array.isArray(translation) ||
     translation.length !== raw.length ||
@@ -177,7 +186,7 @@ export function verifyTranslations(raw, translation) {
         !v.trim() ||
         v.includes("[kontak]") ||
         v.includes("[email]") ||
-        String(v.match(/\d+/g)) !== String(raw[i].match(/\d+/g)),
+        !cvNumbersMatch_(raw[i], v, lang),
     )
   )
     throw Error("Periksa kembali angka dan isi terjemahan.");

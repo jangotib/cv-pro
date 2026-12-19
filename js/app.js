@@ -1118,9 +1118,14 @@ function aiFailure(err) {
       "Pengaturan AI telah diperbarui. Klik lagi untuk melanjutkan.",
       "AI settings changed. Please try again.",
     );
-  if (/429|kuota|batas AI/i.test(reason))
+  if (/batas AI tercapai/i.test(reason))
     return doc(
-      "Kuota AI terbatas. Coba lagi nanti.",
+      "Batas permintaan CV Pro tercapai. Tunggu sekitar 10 menit sebelum mencoba lagi.",
+      "CV Pro request limit reached. Wait about 10 minutes before retrying.",
+    );
+  if (/429|kuota/i.test(reason))
+    return doc(
+      "Penyedia AI membatasi permintaan. Periksa batas kecepatan atau kuota.",
       "AI request limit reached. Try again later.",
     );
   if (/isi atau angka|format jawaban/i.test(reason))
@@ -1253,8 +1258,42 @@ async function switchLanguage(target, retry = false, force = false) {
       },
     );
     if (!live() || !out) return;
-    tasks.forEach((x, i) => x.apply(out.values[i]));
-    (cv.aiTranslated ??= {})[dest] = out.source;
+    tasks.forEach((x, i) => {
+      const row = out.rows[i];
+      if (row) x.apply(row.value, row.pending);
+    });
+    if (out.rows.some(Boolean)) (cv.aiTranslated ??= {})[dest] = out.source;
+    if (out.missing) {
+      const reason = out.failure
+        ? aiFailure(Error(out.failure))
+        : doc(
+            "Periksa angka, mata uang, atau bahasa hasil AI.",
+            "Check numbers, currency or untranslated text.",
+          );
+      const names = {
+        role: doc("Jabatan", "Title"),
+        summary: doc("Ringkasan", "Summary"),
+        2: doc("Pendidikan", "Education"),
+        3: doc("Pengalaman", "Experience"),
+        4: doc("Keahlian", "Skills"),
+        5: doc("Proyek", "Projects"),
+        6: doc("Sertifikasi", "Certifications"),
+      };
+      message =
+        out.sections
+          .map((k) => names[k] || doc("Referensi", "References"))
+          .join(", ") +
+        " · " +
+        reason +
+        " " +
+        doc(
+          out.missing +
+            " baris belum selesai. Coba lagi hanya untuk baris tersisa.",
+          out.missing +
+            (out.missing === 1 ? " line pending." : " lines pending.") +
+            " Retry only the remaining lines.",
+        );
+    }
     for (let j = 2; j <= 6; j++) if (group(j)) syncSection(j);
     persist();
   } catch (e) {
@@ -1927,7 +1966,13 @@ function letter() {
         row(
           b("copy", tr("Salin", "Copy"), "", "copy"),
           address() && tab !== "subject"
-            ? b("ai:" + tab, "✦ AI", "outline")
+            ? b(
+                "ai:" + tab,
+                tab === "email"
+                  ? doc("✦ AI · Maks. 45 kata", "✦ AI · Max 45 words")
+                  : doc("✦ AI · Maks. 100 kata", "✦ AI · Max 100 words"),
+                "outline",
+              )
             : "",
         ) +
         row(
@@ -1944,18 +1989,103 @@ async function ai(kind) {
       "Simulasi menggunakan editor manual. Penulisan AI tersedia setelah pemasangan GAS.",
     );
   if (!url) throw Error("Layanan AI belum tersedia.");
+  const dest = lang,
+    en = dest === "en",
+    email = kind === "email",
+    key = L();
+  const clean = (x) =>
+    String(x || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const company = clean(job.company),
+    role = clean(job.role),
+    name = clean(cv.nama);
+  if (!name || !company || !role || !(clean(job.desc) || clean(job.req)))
+    throw Error(
+      doc(
+        "Lengkapi nama, perusahaan, posisi, dan tugas atau kualifikasi.",
+        "Enter your name, company, position and duties or requirements.",
+      ),
+    );
+  const profile = cv[key].map((x, i) => clean(x) || clean(cv[other(key)]?.[i]));
+  if (!profile.some(Boolean))
+    throw Error(
+      doc(
+        "Isi profil atau pengalaman CV terlebih dahulu.",
+        "Add your CV profile or experience first.",
+      ),
+    );
+  const data = {
+    faktaCV: Object.fromEntries(
+      [
+        "ringkasan",
+        "pendidikan",
+        "pengalaman",
+        "keahlian",
+        "proyek",
+        "sertifikasi",
+      ].map((k, i) => [k, profile[i]]),
+    ),
+    company,
+    role,
+    description: clean(job.desc),
+    criteria: clean(job.req),
+    tone: job.tone,
+  };
+  const text = JSON.stringify(data);
+  if (text.length > 9000)
+    throw Error(
+      doc(
+        "Ringkas uraian lowongan atau CV agar muat dalam 9.000 karakter.",
+        "Shorten the CV or job details to fit 9,000 characters.",
+      ),
+    );
+  const greeting = en
+    ? "Dear " + (clean(job.hr) || "Hiring Team") + ","
+    : "Yth. " + (clean(job.hr) || "Tim Rekrutmen " + company) + ",";
+  const intro = en
+    ? "I am applying for the " + role + " position at " + company + "."
+    : "Saya melamar posisi " + role + " di " + company + ".";
+  const closing = email
+    ? en
+      ? "My CV is attached. Thank you for your time."
+      : "CV saya terlampir. Terima kasih atas perhatian Anda."
+    : en
+      ? "I would welcome an interview. Thank you for your consideration."
+      : "Saya siap berdiskusi lebih lanjut dalam wawancara. Terima kasih atas perhatian Bapak/Ibu.";
+  const sign =
+    (en ? "Best regards," : "Hormat saya,") +
+    (email ? "\n" : "\n\n\n\n") +
+    name;
+  const wordBudget = Math.min(
+    email ? 24 : 70,
+    (email ? 45 : 100) - (intro + " " + closing).split(/\s+/).length,
+  );
+  if (wordBudget < 8)
+    throw Error(
+      doc(
+        "Persingkat nama perusahaan atau jabatan.",
+        "Shorten the company name or job title.",
+      ),
+    );
+  const sourceCV = cv,
+    sourceJob = job,
+    initialLang = lang,
+    sourceTab = tab,
+    sourceRoute = route,
+    original = JSON.stringify([cv, job]);
   const info = await read("catalog");
   if (!info?.ai?.length)
     throw Error("Belum ada penyedia AI aktif. Editor manual tetap tersedia.");
-  let dest = lang,
-    text = JSON.stringify({
-      profil: cv[L()],
-      company: job.company,
-      role: job.role,
-      description: job.desc,
-      criteria: job.req,
-      tone: job.tone,
-    });
+  if (
+    cv !== sourceCV ||
+    job !== sourceJob ||
+    lang !== dest ||
+    route !== sourceRoute ||
+    tab !== sourceTab ||
+    JSON.stringify([cv, job]) !== original
+  )
+    return;
   if (
     !confirm(
       "Kirim teks profil atau lowongan ke layanan berikut? Saat gagal, teks dapat diteruskan ke layanan berikutnya. Hapus informasi sensitif dahulu.\n\n" +
@@ -1963,14 +2093,10 @@ async function ai(kind) {
     )
   )
     return;
-  const sourceCV = cv,
-    sourceJob = job,
-    initialLang = lang,
-    sourceTab = tab,
-    sourceRoute = route,
-    original = JSON.stringify([cv, job]);
   let out = await api("ai", {
     kind,
+    compact: true,
+    wordBudget,
     text,
     lang: dest,
     consent: true,
@@ -1985,7 +2111,40 @@ async function ai(kind) {
     original !== JSON.stringify([cv, job])
   )
     return toast("Isian berubah. Saran AI tidak diterapkan.");
-  if (dest === "id" && kind === "letter") out = closeLetter(out);
+  const core = clean(out);
+  if (
+    !core ||
+    core.split(/\s+/).length > wordBudget ||
+    !/[.!?]$/.test(core) ||
+    /^(dear|yth|kepada|subject|subjek|perihal)\b|\b(hormat saya|best regards|terima kasih|thank you)\b/i.test(
+      core,
+    )
+  )
+    throw Error(
+      doc(
+        "Hasil AI belum sesuai batas. Draf lama tetap tersimpan.",
+        "AI response did not fit the format. Your draft is unchanged.",
+      ),
+    );
+  const figures = (t) =>
+    t.match(/\d+(?:[.,]\d+)*%?/g)?.map((v) => v.replace(/,/g, ".")) || [];
+  const evidence = new Set(figures(profile.join(" ")));
+  if (figures(core).some((n) => !evidence.has(n)))
+    throw Error(
+      doc(
+        "AI menambahkan angka di luar CV. Draf lama tetap tersimpan.",
+        "AI added a number missing from your CV. Your draft is unchanged.",
+      ),
+    );
+  out = [
+    greeting,
+    email ? intro + " " + core : intro,
+    email ? "" : core,
+    closing,
+    sign,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   if (
     !confirm(
       "Tinjau saran AI sebelum mengganti isian.\n\n" +

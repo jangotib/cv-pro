@@ -42,10 +42,28 @@ export async function translate(tasks, lang, info, live, progress) {
   ];
   const answers = new Map(),
     receipts = new Set();
+  tasks.forEach((t, i) => {
+    const previous = t.prior?.split(/\r?\n/);
+    if (!t.completed || previous?.length !== lines[i].length) return;
+    lines[i].forEach((s, j) => {
+      if (t.completed[j] && s.trim() && valid(s.trim(), previous[j]))
+        answers.set(s.trim(), previous[j]);
+    });
+  });
+  function valid(s, value) {
+    try {
+      verifyTranslations([s], [value], lang);
+      return lang !== "en" || safe(s, value);
+    } catch {
+      return false;
+    }
+  }
+  let failure = "";
   let batches = [],
     batch = [],
     size = 2;
   for (const s of unique) {
+    if (answers.has(s)) continue;
     const n = JSON.stringify(s).length + 1;
     if (n > 8800)
       throw Error("Pisahkan uraian yang terlalu panjang dengan baris baru.");
@@ -58,17 +76,30 @@ export async function translate(tasks, lang, info, live, progress) {
     size += n;
   }
   if (batch.length) batches.push(batch);
-  for (const [i, group] of batches.entries()) {
+  outer: for (const [i, group] of batches.entries()) {
     let raw = group;
     for (let pass = 0; pass < 2 && raw.length; pass++) {
       if (!live()) return;
       progress(i + 1, batches.length, pass);
-      const reply = await ask(info, {
-        kind: "fields",
-        lang,
-        text: JSON.stringify(raw),
-        receipt: true,
-      });
+      let reply;
+      try {
+        reply = await ask(info, {
+          kind: "fields",
+          lang,
+          text: JSON.stringify(raw),
+          receipt: true,
+          lineChecks: true,
+        });
+      } catch (err) {
+        if (
+          /format jawaban|isi atau angka/i.test(err.message) &&
+          !pass &&
+          !/429|kuota/i.test(err.message)
+        )
+          continue;
+        failure = err.message || "AI tidak tersedia";
+        break outer;
+      }
       if (!live()) return;
       let result;
       try {
@@ -78,32 +109,47 @@ export async function translate(tasks, lang, info, live, progress) {
             "",
           ),
         );
-        verifyTranslations(raw, result);
+        if (!Array.isArray(result) || result.length !== raw.length)
+          throw Error();
       } catch {
-        if (!pass) continue;
-        throw Error(
-          "Jawaban AI tidak lengkap atau angka berubah. Periksa uraian dan coba lagi.",
-        );
+        if (pass) failure = "Format jawaban tidak sesuai";
+        continue;
       }
       if (reply.provider)
         receipts.add([reply.provider, reply.model].filter(Boolean).join(" · "));
       raw = raw.filter((s, k) => {
-        const text = result[k].trim();
-        if (/[\r\n]/.test(text) || (lang === "en" && !safe(s, text)))
-          return true;
-        answers.set(s, text);
+        if (!valid(s, result[k])) return true;
+        answers.set(s, result[k].trim());
         return false;
       });
     }
-    if (raw.length)
-      throw Error(
-        "Sebagian hasil AI masih bercampur bahasa atau mengubah angka. Coba lagi atau sunting hasilnya.",
-      );
   }
-  return {
-    values: lines.map((row) =>
-      row.map((s) => (s.trim() ? answers.get(s.trim()) : s)).join("\n"),
+  const missing = lines
+    .flat()
+    .filter((s) => s.trim() && !answers.has(s.trim())).length;
+  const sections = [
+    ...new Set(
+      tasks.flatMap((t, i) =>
+        lines[i].some((s) => s.trim() && !answers.has(s.trim()))
+          ? [t.path.split(".")[0]]
+          : [],
+      ),
     ),
+  ];
+  const rows = lines.map((row, i) => {
+    const done = row.map((s) => !s.trim() || answers.has(s.trim()));
+    const original = tasks[i].raw.split(/\r?\n/);
+    if (!row.some((s) => answers.has(s.trim()))) return null;
+    return {
+      value: row.map((s, j) => answers.get(s.trim()) ?? original[j]).join("\n"),
+      pending: done.every(Boolean) ? null : done,
+    };
+  });
+  return {
+    rows,
+    sections,
+    missing,
+    failure,
     source: [...receipts].join(", ") || "AI · Apps Script",
   };
 }

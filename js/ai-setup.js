@@ -142,6 +142,7 @@
             <div class="ais-baris" data-lain="${esc(p.id)}" hidden><input class="ais-input mono ais-grow" placeholder="ID model persis, mis. ${esc((rek(p)[0] || { id: 'nama-model' }).id)}" style="height:38px"><button class="ais-btn kecil gelap" data-pakai="${esc(p.id)}">Pakai</button></div>
             <div class="ais-ket" data-ket="${esc(p.id)}">${ketModel(p)}</div></div>
           <div class="ais-stat"><span>Hari ini: <b>${p.hariIni || 0}</b></span><span>Berhasil: ${p.berhasil || 0}</span><span>Gagal: ${p.gagal || 0}</span><span>Rata-rata: ${p.rataMs ? (p.rataMs / 1000).toFixed(1) + ' dtk' : '-'}</span></div>
+          ${p.riwayat?.length ? `<details class="ais-ket"><summary>Riwayat kendala hari ini</summary>${p.riwayat.map(x=>`<p>${esc(x.waktu)} · ${esc(x.model)} · ${esc(x.status)}</p>`).join('')}</details>` : ''}
           ${p.errTerakhir ? `<div class="ais-err">${esc(p.errTerakhir)}</div>` : ''}${p.batas ? `<div class="ais-ket" style="margin-top:4px">${esc(p.batas)}</div>` : ''}
         </div>
         <div class="ais-sisi">
