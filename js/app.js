@@ -10,16 +10,8 @@ import {
   angles,
   facts,
   outline,
-  deviceSummary,
 } from "./bilingual.js";
-import {
-  address,
-  configured,
-  remember as rememberAI,
-  providers,
-  translate,
-  ask,
-} from "./ai-link.js";
+import { address, providers, translate, ask } from "./ai-link.js";
 import icons from "./icons.js";
 import { api, cached, read, token, forget, demo } from "./api.js";
 const $ = (q) => document.querySelector(q),
@@ -459,13 +451,6 @@ function gallery() {
   );
 }
 function paper(l = lang, c = cv) {
-  if (c === cv && inputLanguage() && pending(c, L()))
-    return empty(
-      doc(
-        "Pratinjau akan muncul setelah terjemahan selesai atau isian disunting manual.",
-        "The preview will appear once translation or manual editing is complete.",
-      ),
-    );
   try {
     return (
       '<div class="scroll"><div class="paper">' +
@@ -984,178 +969,64 @@ let summaryBackup,
   translationId = 0;
 const inputLanguage = () => ["preview", "build"].includes(route);
 let message = "",
-  progressText = "",
-  connectStatus = "",
-  checking = false;
-function connect() {
-  const endpoint = address();
+  progressText = "";
+function aiFailure(err) {
+  const reason = String(err?.message || "");
+  if (/429|kuota|batas AI/i.test(reason))
+    return doc(
+      "Kuota AI terbatas. Coba lagi nanti.",
+      "AI request limit reached. Try again later.",
+    );
+  if (/waktu tunggu|timeout/i.test(reason))
+    return doc(
+      "Respons AI terlalu lama. Silakan coba lagi.",
+      "AI took too long. Please try again.",
+    );
+  if (
+    /ditolak|akses|aktif|belum|tidak tersedia|layanan|Apps Script|API|penyedia|provider|GAS_URL|admin|server/i.test(
+      reason,
+    )
+  )
+    return doc(
+      "Layanan AI belum tersedia. Coba lagi nanti atau hubungi pengelola.",
+      "AI is unavailable. Try again later or contact support.",
+    );
   return (
-    '<div class="slim aiConnect">' +
-    title(
-      tr("Koneksi AI", "AI connection"),
-      tr(
-        "Hubungkan CV Pro dengan penyedia AI di Apps Script Anda.",
-        "Use your Apps Script AI providers.",
-      ),
-      "CV PRO · 1.6",
-    ) +
-    card(
-      row(
-        tag(
-          configured
-            ? "js/config.js"
-            : endpoint
-              ? tr("Tersimpan di browser", "Saved in browser")
-              : tr("Belum terhubung", "Not connected"),
-        ),
-      ) +
-        (configured
-          ? "<p>" +
-            tr(
-              "Alamat sudah diatur oleh pengelola situs.",
-              "The site administrator configured this connection.",
-            ) +
-            "</p>"
-          : '<label>URL Web App Google Apps Script<input id="aiEndpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' +
-            esc(endpoint) +
-            '"></label><p>' +
-            tr(
-              "Gunakan URL /exec dari deployment CV Pro Anda sendiri. Alamat disimpan di browser ini untuk terjemahan dan ringkasan. Kunci API tetap di Apps Script.",
-              "Use your own CV Pro /exec URL. This browser saves it for translation and summaries. Keep API keys in Apps Script.",
-            ) +
-            "</p>") +
-        row(
-          b(
-            "connectAI",
-            configured
-              ? tr("Periksa penyedia", "Check providers")
-              : tr("Periksa dan simpan", "Check and save"),
-          ),
-          endpoint && !configured
-            ? b("disconnectAI", tr("Putuskan", "Disconnect"), "outline")
-            : "",
-        ) +
-        '<p class="translation" role="status" id="connectionStatus">' +
-        esc(
-          connectStatus ||
-            tr(
-              "Pemeriksaan hanya membaca daftar penyedia.",
-              "The check only reads the provider list.",
-            ),
-        ) +
-        "</p>" +
-        (endpoint
-          ? "<p>" +
-            tr(
-              "Uji opsional mengirim satu kalimat contoh dan memakai kuota AI. Data CV tidak disertakan.",
-              "The optional test uses AI quota for a sample sentence. No CV data is included.",
-            ) +
-            "</p>" +
-            row(
-              b(
-                "testAI",
-                tr("Uji terjemahan AI", "Test AI translation"),
-                "outline",
-              ),
-            )
-          : ""),
-    ) +
-    row(
-      link("preview", tr("Buka pratinjau CV", "Preview CV")),
-      link("build", tr("Edit CV", "Edit CV"), "outline"),
-    ) +
-    "</div>"
+    reason ||
+    doc("AI tidak merespons. Coba lagi.", "No response from AI. Please retry.")
   );
-}
-async function checkAI(test) {
-  if (checking) return;
-  const endpoint = $("#aiEndpoint")?.value.trim() || configured;
-  checking = true;
-  const note = $("#connectionStatus");
-  note.textContent = test
-    ? tr("Menunggu jawaban AI…", "Waiting for AI…")
-    : tr("Memeriksa penyedia…", "Checking providers…");
-  for (const el of document.querySelectorAll(
-    '#aiEndpoint,[data-a="connectAI"],[data-a="testAI"],[data-a="disconnectAI"]',
-  ))
-    el.disabled = true;
-  try {
-    if (test && address() !== endpoint)
-      throw Error("Periksa dan simpan alamat yang baru terlebih dahulu.");
-    const info = await providers(endpoint);
-    if (test) {
-      const out = await translate(
-        [{ raw: "Mengelola akun media sosial perusahaan." }],
-        "en",
-        info,
-        () => true,
-        () => {},
-      );
-      connectStatus = out.source + " · " + out.values[0];
-    } else {
-      if (!note.isConnected) return;
-      rememberAI(endpoint);
-      grants.clear();
-      message = "";
-      connectStatus =
-        tr("Penyedia aktif", "Active providers") +
-        " · " +
-        info.ai.map((a) => a.nama).join(", ") +
-        ". " +
-        tr(
-          "Pilih English di pratinjau CV.",
-          "Choose English in the CV preview.",
-        );
-    }
-  } catch (e) {
-    connectStatus = e.message;
-    if (note.isConnected) {
-      note.textContent = connectStatus;
-      return;
-    }
-  } finally {
-    checking = false;
-    for (const el of document.querySelectorAll(
-      '#aiEndpoint,[data-a="connectAI"],[data-a="testAI"],[data-a="disconnectAI"]',
-    ))
-      el.disabled = false;
-  }
-  if (route === "connect") render();
 }
 function languageStatus() {
   if (translationBusy)
     return '<p class="translation" role="status">' + esc(progressText) + "</p>";
-  const incomplete = pending(cv, L()),
-    source = cv.aiTranslated?.[L()];
-  const setup = link("connect", doc("Koneksi AI", "AI connection"), "ghost");
-  const retry = b(
-    "retryTranslation",
-    doc("Terjemahkan dengan AI", "Translate with AI"),
-    "outline",
-  );
-  if (incomplete)
+  if (pending(cv, L())) {
+    const hint = doc(
+      "Pratinjau draf masih memuat teks yang belum diterjemahkan.",
+      "Draft preview includes text that has not been translated yet.",
+    );
     return (
-      '<div role="status" class="translation">' +
-      esc(
-        message ||
-          doc(
-            "Terjemahan AI belum selesai. Data asli masih tersimpan.",
-            "AI translation is incomplete. Your original CV is saved.",
-          ),
-      ) +
-      row(address() ? retry : "", setup) +
+      '<div class="translation" role="status">' +
+      esc([message, hint].filter(Boolean).join(" ")) +
+      (address()
+        ? row(
+            b(
+              "retryTranslation",
+              doc("Coba terjemahkan lagi", "Retry translation"),
+              "outline",
+            ),
+          )
+        : "") +
       "</div>"
     );
+  }
+  if (!address() || !cv.aiTranslated?.[L()]) return "";
   return row(
-    source ? tag(source) : "",
-    source
-      ? b(
-          "redoTranslation",
-          doc("Terjemahkan ulang dengan AI", "Retranslate with AI"),
-          "ghost",
-        )
-      : "",
-    setup,
+    tag(doc("Diterjemahkan dengan AI", "AI translation")),
+    b(
+      "redoTranslation",
+      doc("Terjemahkan ulang dengan AI", "Retranslate with AI"),
+      "ghost",
+    ),
   );
 }
 function regeneratePreview() {
@@ -1178,11 +1049,11 @@ async function switchLanguage(target, retry = false, force = false) {
     tasks = mirror(cv, dest, syncSection, force);
   const live = () => cv === initial && lang === target && run === translationId;
   message = "";
-  progressText = doc("Memeriksa koneksi AI…", "Checking AI connection…");
-  translationBusy = !!tasks.length;
+  progressText = doc("Menyiapkan terjemahan…", "Preparing translation…");
+  translationBusy = !!tasks.length && !!address();
   persist();
   render();
-  if (!tasks.length) return;
+  if (!translationBusy) return;
   try {
     const provider = await consentFor("fields", live);
     if (!live()) return;
@@ -1221,7 +1092,7 @@ async function switchLanguage(target, retry = false, force = false) {
     persist();
   } catch (e) {
     if (live()) {
-      message = e.message;
+      message = aiFailure(e);
       if (!inputLanguage()) toast(message);
     }
   } finally {
@@ -1247,7 +1118,6 @@ async function switchLanguage(target, retry = false, force = false) {
 }
 const grants = new Set();
 async function consentFor(kind, live) {
-  if (!address() && kind === "summary") return;
   const info = await providers();
   if (!live()) return;
   const scope = JSON.stringify([
@@ -1301,6 +1171,8 @@ function saveVacancy(text, id = cv.id) {
   set(key, notes);
 }
 function summaryLabel(value, target) {
+  if (!address() && !target)
+    return doc("Buat draf tanpa AI", "Draft without AI");
   if (summaryBusy) return doc("Menyusun…", "Writing…");
   if (target)
     return value
@@ -1311,20 +1183,20 @@ function summaryLabel(value, target) {
     : doc("✦ Buat ringkasan AI", "✦ Generate AI summary");
 }
 function summaryHint(text) {
-  if (text.trim())
-    return address()
-      ? doc(
-          "AI akan memilih bukti dari CV yang sesuai dengan lowongan.",
-          "AI will highlight relevant evidence from your CV.",
-        )
-      : doc(
-          "Buka Koneksi AI untuk menghubungkan penyedia Anda.",
-          "Open AI connection to connect your provider.",
-        );
-  return doc(
-    "Kosongkan untuk membuat ringkasan umum dari CV.",
-    "Leave blank to create a general CV summary.",
-  );
+  if (!address())
+    return doc(
+      "AI tidak aktif di versi ini. Anda tetap bisa menyunting ringkasan.",
+      "AI is unavailable in this version. You can still edit your summary.",
+    );
+  return text.trim()
+    ? doc(
+        "AI akan memilih pengalaman dan keahlian yang relevan dari CV.",
+        "AI will highlight relevant experience and skills from your CV.",
+      )
+    : doc(
+        "Kosongkan untuk membuat ringkasan umum dari CV.",
+        "Leave blank to create a general CV summary.",
+      );
 }
 function summaryEditor() {
   const k = L(),
@@ -1371,7 +1243,11 @@ function summaryEditor() {
       angles.map((a, i) => [i, a[+(lang === "en")]]),
     ) +
     row(
-      b("ai:summary", summaryLabel(value, text.trim())),
+      b(
+        !address() && !text.trim() ? "draftSummary" : "ai:summary",
+        summaryLabel(value, text.trim()),
+        "summaryAction",
+      ),
       summaryBackup?.cv === cv && summaryBackup.k === k
         ? b("restoreSummary", doc("Urungkan", "Undo"), "outline")
         : "",
@@ -1392,7 +1268,13 @@ function summaryEditor() {
     "</div>"
   );
 }
-async function generateSummary() {
+function refreshSummaryAction(text) {
+  const button = $(".summaryAction");
+  if (!button) return;
+  button.dataset.a = !address() && !text.trim() ? "draftSummary" : "ai:summary";
+  button.textContent = summaryLabel(cv[L()][0], text.trim());
+}
+async function generateSummary(local = false) {
   if (summaryBusy || translationBusy)
     return toast(
       doc(
@@ -1416,15 +1298,24 @@ async function generateSummary() {
         "Check your storage before saving the description.",
       ),
     );
-  if (targeted && pending(c, k)) {
-    return toast(
-      doc(
-        "Lengkapi terjemahan CV terlebih dahulu.",
-        "Finish translating your CV first.",
-      ),
-    );
-  }
-  if (!c[k].slice(1).some((s) => s.trim()))
+  if (local && (targeted || address())) return;
+  // Pending translations do not block a summary. Use original facts where needed.
+  const base = other(k);
+  const mixed = pending(c, k)
+    ? {
+        ...c,
+        [k]: c[k].map((value, i) =>
+          i &&
+          Object.entries(c.bridge || {}).some(
+            ([path, v]) =>
+              path.startsWith(i + 1 + ".") && (v === k + "?" || v === k + "*"),
+          )
+            ? c[base][i] || value
+            : value,
+        ),
+      }
+    : c;
+  if (!mixed[k].slice(1).some((s) => s.trim()))
     return toast(
       doc(
         "Isi sedikitnya satu riwayat atau keahlian dahulu.",
@@ -1445,75 +1336,52 @@ async function generateSummary() {
   render();
   try {
     data = targeted
-      ? targetedFacts(c, k, angle, description)
-      : facts(c, k, angle);
-    if (targeted && !address())
-      throw Error(
-        doc(
-          "Buka Koneksi AI dan sambungkan Apps Script untuk menyesuaikan ringkasan.",
-          "Open AI connection to link Apps Script before tailoring your summary.",
-        ),
-      );
-    const provider = await consentFor(
-      targeted ? "targetSummary" : "summary",
-      live,
-    );
-    if (!live()) return;
-    if (!provider && (targeted || address()))
-      throw Error(
-        doc("Pembuatan ringkasan dibatalkan.", "Summary generation cancelled."),
-      );
+      ? targetedFacts(mixed, k, angle, description)
+      : facts(mixed, k, angle);
     let result = "",
       label = "";
-    try {
-      if (provider) {
-        result = await ask(provider, {
-          kind: "summary",
-          targeted,
-          text: JSON.stringify(data),
-          lang,
-          consent: true,
-          version: provider.aiVersion,
-        });
-        if (targeted) result = validateSummary(result, data, k);
-        label = targeted
-          ? doc(
-              "Ringkasan AI sesuai lowongan",
-              "AI summary tailored to this job",
-            )
-          : doc("Ringkasan AI", "AI summary");
-      } else {
-        result = await deviceSummary(data, lang);
-        label = doc("AI perangkat", "On-device AI");
-      }
-    } catch (err) {
-      if (provider || targeted) throw err;
-      if (live()) toast(err.message);
-    }
-    if (!live())
-      return toast(
-        doc("Perubahan manual dipertahankan.", "Your edits were preserved."),
+    if (local) {
+      result = outline(c, k, angle);
+      label = doc("Draf tanpa AI", "Draft without AI");
+    } else {
+      const provider = await consentFor(
+        targeted ? "targetSummary" : "summary",
+        live,
       );
-    if (!result?.trim()) {
-      if (provider && prior)
-        return toast(
+      if (!live()) return;
+      if (!provider)
+        throw Error(
           doc(
-            "AI tidak tersedia. Ringkasan sebelumnya dipertahankan.",
-            "AI unavailable. Previous summary kept.",
+            "Pembuatan ringkasan dibatalkan.",
+            "Summary generation cancelled.",
           ),
         );
-      result = outline(c, k, angle);
-      label = doc("Draf lokal tanpa AI", "Local draft without AI");
-    }
-    result = result.trim();
-    if (k === "en" && suspect(result)) {
-      const replacement = outline(c, k, angle);
-      if (!replacement || suspect(replacement))
+      const reply = await ask(provider, {
+        kind: "summary",
+        targeted,
+        text: JSON.stringify(data),
+        lang,
+      });
+      if (!live())
         return toast(
-          "Check the English translation of your work and education first.",
+          doc("Perubahan Anda dipertahankan.", "Your changes were kept."),
         );
-      result = replacement;
-      label = "Local draft";
+      const answer = typeof reply === "string" ? reply : reply?.text;
+      if (!answer?.trim())
+        throw Error(
+          doc(
+            "AI tidak mengirim ringkasan. Coba lagi.",
+            "The AI returned no summary. Please retry.",
+          ),
+        );
+      result = targeted ? validateSummary(answer, data, k) : answer.trim();
+      if (k === "en" && suspect(result))
+        throw Error(
+          "The AI response contains untranslated text. Please regenerate.",
+        );
+      label = targeted
+        ? doc("Ringkasan AI sesuai lowongan", "AI summary tailored to this job")
+        : doc("Ringkasan AI", "AI summary");
     }
     if (!result || prior.trim() === result) {
       c["angle" + k] = (angle + 1) % angles.length;
@@ -1548,7 +1416,7 @@ async function generateSummary() {
   } catch (err) {
     if (live())
       localNotice =
-        err.message +
+        aiFailure(err) +
         " " +
         doc("Isi ringkasan tidak diganti.", "Your summary is unchanged.");
   } finally {
@@ -1559,9 +1427,7 @@ async function generateSummary() {
         document.activeElement?.matches("#targetJob,[data-k='section.0']") &&
         !live()
       ) {
-        const button = $('[data-a="ai:summary"]');
-        if (button)
-          button.textContent = summaryLabel(c[k][0], vacancyText().trim());
+        refreshSummaryAction(vacancyText());
       } else render();
     }
   }
@@ -1867,7 +1733,9 @@ function letter() {
         ) +
         row(
           b("copy", tr("Salin", "Copy"), "", "copy"),
-          tab !== "subject" ? b("ai:" + tab, "✦ AI", "outline") : "",
+          address() && tab !== "subject"
+            ? b("ai:" + tab, "✦ AI", "outline")
+            : "",
         ) +
         row(
           me ? b("savejob", tr("Simpan", "Save"), "ghost") : "",
@@ -1882,7 +1750,7 @@ async function ai(kind) {
     return toast(
       "Simulasi menggunakan editor manual. Penulisan AI tersedia setelah pemasangan GAS.",
     );
-  if (!url) throw Error("Hubungkan GAS_URL terlebih dahulu.");
+  if (!url) throw Error("Layanan AI belum tersedia.");
   const info = await read("catalog");
   if (!info?.ai?.length)
     throw Error("Belum ada penyedia AI aktif. Editor manual tetap tersedia.");
@@ -2620,7 +2488,6 @@ function account() {
             "Sign in to save your CV and purchase documents.",
           ),
     ) +
-    row(link("connect", tr("Koneksi AI", "AI connection"), "outline")) +
     (me
       ? card(
           row(tag(tr("Profil aktif", "Current profile")), esc(cv.nama || "—")) +
@@ -2652,7 +2519,12 @@ function account() {
             )
           : cat.client
             ? '<div id="google"></div>'
-            : empty("Login memerlukan GAS_URL dan GOOGLE_CLIENT_ID."),
+            : empty(
+                tr(
+                  "Login belum tersedia di situs ini.",
+                  "Sign-in is unavailable on this site.",
+                ),
+              ),
     ) +
     card(
       field("ui", tr("Bahasa menu", "Interface language"), en ? "en" : "id", [
@@ -2745,7 +2617,6 @@ const ctx = {
   tr,
 };
 const pages = {
-  connect,
   home,
   tools: () =>
     title(
@@ -2836,6 +2707,8 @@ function render() {
 async function change() {
   dlg.close();
   route = location.hash.slice(1) || "home";
+  if (route === "connect")
+    return go(me?.user?.role === "Admin" ? "admin" : "build");
   if (route === "summary") {
     route = "build";
     step = 1;
@@ -2970,20 +2843,8 @@ async function act(a) {
       track("draft");
       go("build");
       break;
-    case "connectAI":
-      return checkAI(false);
-    case "testAI":
-      return checkAI(true);
-    case "disconnectAI":
-      if (checking) return;
-      rememberAI("");
-      connectStatus = "";
-      grants.clear();
-      message = "";
-      translationId++;
-      translationBusy = false;
-      render();
-      return;
+    case "draftSummary":
+      return generateSummary(true);
     case "redoTranslation":
       return switchLanguage(lang, true, true);
     case "retryTranslation":
@@ -3396,10 +3257,7 @@ document.addEventListener("input", (e) => {
       );
     }
     $("#summaryStatus").textContent = localNotice || summaryHint(val);
-    $('[data-a="ai:summary"]').textContent = summaryLabel(
-      cv[L()][0],
-      val.trim(),
-    );
+    refreshSummaryAction(val);
     $('[data-a="clearJob"]').hidden = !val;
     return;
   }
@@ -3420,10 +3278,7 @@ document.addEventListener("input", (e) => {
       localNotice = "";
       if ($("#summaryStatus")) {
         $("#summaryStatus").textContent = summaryHint(vacancyText());
-        $('[data-a="ai:summary"]').textContent = summaryLabel(
-          val,
-          vacancyText().trim(),
-        );
+        refreshSummaryAction(vacancyText());
       }
     }
     if (a === "cv" && v === "role" + L()) mark(cv, L(), "role");

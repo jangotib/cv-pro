@@ -1,4 +1,4 @@
-const key = "cvpro-static-160",
+const key = "cvpro-static-170",
   assets = [
     "./",
     "./index.html",
@@ -26,7 +26,20 @@ const key = "cvpro-static-160",
     ].map((f) => "./js/" + f + ".js"),
   ];
 self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(key).then((c) => c.addAll(assets))),
+  e.waitUntil(
+    caches
+      .open(key)
+      .then((c) =>
+        c.addAll(
+          assets.map(
+            (f) =>
+              new Request(new URL(f, self.registration.scope), {
+                cache: "reload",
+              }),
+          ),
+        ),
+      ),
+  ),
 );
 self.addEventListener("activate", (e) =>
   e.waitUntil(

@@ -25,10 +25,10 @@ async function send(action, payload, tries = 1) {
   } catch (e) {
     if (action === "batch" && tries) return send(action, payload, 0);
     if (e.name === "TimeoutError")
-      throw Error(
-        "Waktu tunggu Apps Script habis. Periksa riwayat Eksekusi sebelum mencoba lagi.",
-      );
-    throw Error("Periksa koneksi dan URL API.");
+      throw Error("Waktu tunggu habis. Silakan coba lagi.");
+    throw Error(
+      "Layanan tidak dapat dihubungi. Periksa koneksi internet Anda.",
+    );
   }
   if (!res.ok) {
     if (res.error.code === "SERVER_BUSY" && tries)
@@ -81,8 +81,7 @@ export function read(a, force = false) {
   return inflight[a];
 }
 export async function api(a, p = {}) {
-  if (!url)
-    throw Error("Hubungkan GAS_URL di js/config.js untuk memakai layanan ini.");
+  if (!url) throw Error("Layanan belum tersedia di situs ini.");
   let r = await send(a, p);
   if (a.startsWith("ai.")) {
     if (["ai.simpan", "ai.hapus", "ai.kunci"].includes(a)) {

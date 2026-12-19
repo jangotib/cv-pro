@@ -1292,5 +1292,5 @@ fieldset.history {
 .summaryTool .jobTools button {font-size:.85rem; padding:5px 2px; min-height:36px}
 .summaryTool .jobTools button[hidden] {display:none}
 .summaryTool .row {flex-wrap:wrap}
-.summaryTool [data-a="ai:summary"] {flex:2 1 185px; white-space:normal}
+.summaryTool .summaryAction {flex:2 1 185px; white-space:normal}
 .summaryTool #summaryStatus {margin:10px 0 14px; line-height:1.45; overflow-wrap:anywhere}

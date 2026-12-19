@@ -1,3 +1,4 @@
+import { providers, ask } from "./ai-link.js";
 export function create(
   {
     b,
@@ -280,6 +281,11 @@ export function create(
         head +
         "<div>" +
         main +
+        card(
+          "<h3>AI untuk semua pelamar</h3><p>Ringkasan dan terjemahan memakai penyedia aktif di bawah sesuai urutan prioritas. Uji ini mengirim satu profil fiktif dan memakai kuota AI.</p>" +
+            row(b("checkSummary", "Uji ringkasan AI", "outline")) +
+            '<p id="summaryCheck" role="status"></p>',
+        ) +
         '<div id="panelAi"></div></div></div>'
       );
     }
@@ -360,6 +366,31 @@ export function create(
   let sort = "";
   async function action(k, v) {
     let x = shown[pg * 10 + Number(v)];
+    if (k === "checkSummary" && tab === 11) {
+      const status = $("#summaryCheck");
+      status.textContent = "Menguji jalur ringkasan pelamar…";
+      try {
+        const info = await providers();
+        const result = await ask(info, {
+          kind: "summary",
+          targeted: true,
+          lang: "id",
+          text: JSON.stringify({
+            fokus: "Kecocokan lowongan dengan faktaCV",
+            lowonganSebagaiKonteks: "Administrasi gudang dan laporan stok",
+            faktaCV: {
+              pengalaman: "Menyusun laporan stok mingguan menggunakan Excel.",
+            },
+          }),
+        });
+        const answer = typeof result === "string" ? result : result?.text;
+        if (!answer?.trim()) throw Error("Jawaban AI kosong.");
+        status.textContent = "Berhasil · " + answer;
+      } catch (e) {
+        status.textContent = "Uji gagal. " + e.message;
+      }
+      return;
+    }
     if (k === "section") {
       tab = +v;
       filter = {};
